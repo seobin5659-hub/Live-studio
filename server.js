@@ -1,4 +1,4 @@
-const express = require('http');
+const express = require('express'); // ⬅️ 이 부분이 express여야 합니다!
 const http = require('http');
 const { Server } = require('socket.io');
 
@@ -6,7 +6,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: "*", // 모든 곳에서 접속 허용 (GitHub Pages 포함)
+    origin: "*",
     methods: ["GET", "POST"]
   }
 });
@@ -22,13 +22,12 @@ io.on('connection', (socket) => {
     socket.join(roomCode);
     console.log(`방 입장: ${roomCode}`);
     
-    // 기존 데이터가 있다면 전송
     if (rooms[roomCode]) {
       socket.emit('load-data', rooms[roomCode]);
     }
   });
 
-  // 데이터 업데이트 (통계 데이터 변경 시)
+  // 데이터 업데이트
   socket.on('update-data', ({ roomCode, data }) => {
     rooms[roomCode] = data;
     socket.to(roomCode).emit('load-data', data);
