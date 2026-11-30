@@ -1,4 +1,4 @@
-const express = require('express'); // ⬅️ 이 부분이 express여야 합니다!
+const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 
@@ -9,6 +9,16 @@ const io = new Server(server, {
     origin: "*",
     methods: ["GET", "POST"]
   }
+});
+
+// 브라우저로 서버 주소에 직접 접속했을 때 뜨는 화면 설정
+app.get('/', (req, res) => {
+  res.send(`
+    <div style="font-family: sans-serif; text-align: center; margin-top: 50px;">
+      <h2 style="color: #4f46e5;">🚀 중1 모둠 통계 서버가 정상적으로 작동 중입니다!</h2>
+      <p>이 주소를 복사해서 모둠 통계 프로그램의 <b>'서버 URL'</b> 칸에 입력하세요.</p>
+    </div>
+  `);
 });
 
 // 모둠방별 데이터 저장소
