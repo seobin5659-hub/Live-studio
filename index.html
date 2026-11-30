@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>중1 모둠 통계 & 드로잉 탐구소</title>
+    <title>중1 모둠 스마트 통계 & 드로잉 탐구소</title>
     <!-- Tailwind CSS & Chart.js -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -22,8 +22,10 @@
         
         <!-- 실시간 모둠 연결 컨트롤 -->
         <div class="flex items-center gap-2 bg-indigo-700 p-2 rounded-lg text-sm">
-            <span>모둠방 코드:</span>
-            <input type="text" id="roomInput" value="group1" class="px-2 py-1 rounded text-slate-800 w-24 font-bold text-center">
+            <span>서버URL:</span>
+            <input type="text" id="serverUrlInput" placeholder="https://your-server.onrender.com" class="px-2 py-1 rounded text-slate-800 w-48 text-xs">
+            <span>방코드:</span>
+            <input type="text" id="roomInput" value="group1" class="px-2 py-1 rounded text-slate-800 w-20 font-bold text-center">
             <button onclick="connectServer()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1 rounded font-bold transition">모둠 연결</button>
             <span id="connectionStatus" class="text-xs text-amber-300 font-semibold">🔴 연결 안 됨</span>
         </div>
@@ -35,25 +37,25 @@
         <section class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-4">
             <div class="flex justify-between items-center">
                 <h2 class="font-bold text-lg text-indigo-900">📝 자료창 (데이터 입력)</h2>
-                <div class="flex gap-2">
-                    <button onclick="loadPreset('smartphone')" class="text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded font-medium">📱 폰사용시간</button>
-                    <button onclick="loadPreset('subject')" class="text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded font-medium">📚 좋아하는과목</button>
+                <div class="flex gap-1">
+                    <button onclick="loadPreset('smartphone')" class="text-xs bg-slate-100 hover:bg-slate-200 px-2 py-1.5 rounded font-medium">📱 폰시간</button>
+                    <button onclick="loadPreset('subject')" class="text-xs bg-slate-100 hover:bg-slate-200 px-2 py-1.5 rounded font-medium">📚 과목</button>
                 </div>
             </div>
 
             <!-- 데이터 입력 테이블 -->
-            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
                 <table class="w-full text-sm text-left" id="dataTable">
-                    <thead class="bg-slate-100 text-slate-700 border-b">
+                    <thead class="bg-slate-100 text-slate-700 border-b sticky top-0">
                         <tr>
                             <th class="p-2.5">항목 (변수명)</th>
-                            <th class="p-2.5">값 (숫자/데이터)</th>
+                            <th class="p-2.5">값 (숫자)</th>
                             <th class="p-2.5 text-center">삭제</th>
                         </tr>
                     </thead>
                     <tbody id="tableBody">
                         <tr>
-                            <td class="p-2"><input type="text" value="월" class="w-full border rounded px-2 py-1 text-sm"></td>
+                            <td class="p-2"><input type="text" value="월" class="w-full border rounded px-2 py-1 text-sm" oninput="updateAll()"></td>
                             <td class="p-2"><input type="number" value="3" class="w-full border rounded px-2 py-1 text-sm data-val" oninput="updateAll()"></td>
                             <td class="p-2 text-center"><button onclick="deleteRow(this)" class="text-rose-500 font-bold">×</button></td>
                         </tr>
@@ -69,31 +71,31 @@
                 <div class="grid grid-cols-3 gap-2 text-center">
                     <div class="bg-white p-2 rounded-lg shadow-2xs">
                         <div class="text-xs text-slate-500">평균</div>
-                        <div id="statMean" class="font-bold text-indigo-600">0</div>
+                        <div id="statMean" class="font-bold text-indigo-600 text-sm">0</div>
                     </div>
                     <div class="bg-white p-2 rounded-lg shadow-2xs">
                         <div class="text-xs text-slate-500">중앙값</div>
-                        <div id="statMedian" class="font-bold text-indigo-600">0</div>
+                        <div id="statMedian" class="font-bold text-indigo-600 text-sm">0</div>
                     </div>
                     <div class="bg-white p-2 rounded-lg shadow-2xs">
                         <div class="text-xs text-slate-500">최빈값</div>
-                        <div id="statMode" class="font-bold text-indigo-600">0</div>
+                        <div id="statMode" class="font-bold text-indigo-600 text-sm">0</div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- 가운데 & 오른쪽: 그래프 시각화 및 드로잉 캔버스 -->
+        <!-- 가운데 & 오른쪽: 그래프 시각화 및 드로잉 -->
         <section class="lg:col-span-2 flex flex-col gap-6">
             
             <!-- 그래프 변환 버튼 및 캔버스 -->
             <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
                 <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
                     <h2 class="font-bold text-lg text-indigo-900">📈 그래프 시각화 (중1 교육과정)</h2>
-                    <div class="flex flex-wrap gap-1.5" id="chartTypeBtns">
-                        <button onclick="changeChartType('bar')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white chart-btn">막대</button>
-                        <button onclick="changeChartType('pie')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 chart-btn">원/띠</button>
-                        <button onclick="changeChartType('line')" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 chart-btn">꺾은선</button>
+                    <div class="flex flex-wrap gap-1" id="chartTypeBtns">
+                        <button onclick="changeChartType('bar')" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white chart-btn">막대</button>
+                        <button onclick="changeChartType('pie')" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 chart-btn">원/띠</button>
+                        <button onclick="changeChartType('line')" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700 chart-btn">꺾은선</button>
                     </div>
                 </div>
                 <div class="relative h-64 w-full">
@@ -111,7 +113,7 @@
                     </div>
                 </div>
                 <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 relative">
-                    <canvas id="drawCanvas" class="w-full h-48 cursor-crosshair"></canvas>
+                    <canvas id="drawCanvas" class="w-full h-40 cursor-crosshair"></canvas>
                 </div>
             </div>
 
@@ -124,7 +126,6 @@
         let chartInstance = null;
         let currentType = 'bar';
 
-        // 1. 차트 초기화
         function initChart() {
             const ctx = document.getElementById('myChart').getContext('2d');
             chartInstance = new Chart(ctx, {
@@ -148,7 +149,6 @@
             updateStats();
         }
 
-        // 2. 데이터 변경 및 통계 계산 (평균, 중앙값, 최빈값)
         function updateAll(isRemote = false) {
             const rows = document.querySelectorAll('#tableBody tr');
             const labels = [];
@@ -161,15 +161,12 @@
                 data.push(val);
             });
 
-            // 차트 업데이트
             chartInstance.data.labels = labels;
             chartInstance.data.datasets[0].data = data;
             chartInstance.update();
 
-            // 중1 대푯값 계산
             calculateStats(data);
 
-            // 서버로 전송 (원격 동기화)
             if (!isRemote && socket && socket.connected) {
                 const roomCode = document.getElementById('roomInput').value;
                 socket.emit('update-data', { roomCode, data: { labels, data } });
@@ -178,16 +175,13 @@
 
         function calculateStats(data) {
             if (data.length === 0) return;
-            // 평균
             const sum = data.reduce((a, b) => a + b, 0);
             const mean = (sum / data.length).toFixed(1);
 
-            // 중앙값
             const sorted = [...data].sort((a, b) => a - b);
             const mid = Math.floor(sorted.length / 2);
             const median = sorted.length % 2 !== 0 ? sorted[mid] : ((sorted[mid - 1] + sorted[mid]) / 2);
 
-            // 최빈값
             const counts = {};
             let maxCount = 0;
             let mode = sorted[0];
@@ -204,7 +198,6 @@
             document.getElementById('statMode').innerText = mode;
         }
 
-        // 행 추가/삭제
         function addRow(label = '항목', val = 10) {
             const tbody = document.getElementById('tableBody');
             const tr = document.createElement('tr');
@@ -222,7 +215,6 @@
             updateAll();
         }
 
-        // 프리셋 로드
         function loadPreset(type) {
             const tbody = document.getElementById('tableBody');
             tbody.innerHTML = '';
@@ -233,7 +225,6 @@
             }
         }
 
-        // 그래프 종류 변경
         function changeChartType(type) {
             currentType = type;
             document.querySelectorAll('.chart-btn').forEach(btn => {
@@ -252,7 +243,7 @@
             });
         }
 
-        // --- 캔버스 드로잉 기능 ---
+        // 캔버스 드로잉
         const drawCanvas = document.getElementById('drawCanvas');
         const drawCtx = drawCanvas.getContext('2d');
         let isDrawing = false;
@@ -283,28 +274,31 @@
             const rect = drawCanvas.getBoundingClientRect();
             const x = e.clientX - rect.left;
             const y = e.clientY - rect.top;
-            drawCtx.strokeStyle = document.getElementById('drawColor').value;
+            const color = document.getElementById('drawColor').value;
+            
+            drawCtx.strokeStyle = color;
             drawCtx.lineWidth = 3;
             drawCtx.lineCap = 'round';
             drawCtx.lineTo(x, y);
             drawCtx.stroke();
 
-            // 서버로 그림 좌표 전송
             if (socket && socket.connected) {
                 const roomCode = document.getElementById('roomInput').value;
-                socket.emit('drawing', { roomCode, drawData: { x, y, color: drawCtx.strokeStyle, type: 'draw' } });
+                socket.emit('drawing', { roomCode, drawData: { x, y, color, isStart: false } });
             }
         }
 
         function stopDraw() { isDrawing = false; }
         function clearCanvas() { drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height); }
 
-        // --- Socket.io 서버 연결 ---
+        // 서버 연결
         function connectServer() {
-            const roomCode = document.getElementById('roomInput').value;
-            // 배포된 서버 주소로 변경하세요 (로컬 테스트시 http://localhost:3000)
-            const serverUrl = prompt("연결할 백엔드 서버 URL을 입력하세요 (예: https://your-server.onrender.com)", "http://localhost:3000");
-            if (!serverUrl) return;
+            const serverUrl = document.getElementById('serverUrlInput').value.trim();
+            const roomCode = document.getElementById('roomInput').value.trim();
+            if (!serverUrl) {
+                alert('서버 URL을 입력해주세요!');
+                return;
+            }
 
             socket = io(serverUrl);
 
@@ -312,7 +306,7 @@
                 document.getElementById('connectionStatus').innerText = '🟢 연결됨';
                 document.getElementById('connectionStatus').className = 'text-xs text-emerald-300 font-semibold';
                 socket.emit('join-room', roomCode);
-                alert('모둠방에 성공적으로 연결되었습니다!');
+                alert('모둠방 연결 성공!');
             });
 
             socket.on('load-data', (incoming) => {
@@ -324,7 +318,6 @@
             });
 
             socket.on('drawing', (data) => {
-                // 다른 친구가 그린 그림 수신 렌더링
                 drawCtx.strokeStyle = data.color;
                 drawCtx.lineWidth = 3;
                 drawCtx.lineTo(data.x, data.y);
