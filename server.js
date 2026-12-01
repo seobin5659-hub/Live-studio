@@ -18,6 +18,7 @@ const rooms = {};
 
 io.on('connection', (socket) => {
     socket.on('create_room', ({ roomCode, teacherName, title }) => {
+        if (!roomCode) return;
         socket.join(roomCode);
         rooms[roomCode] = {
             teacherId: socket.id,
