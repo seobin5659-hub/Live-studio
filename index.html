@@ -201,9 +201,15 @@
                         <i class="fa-solid fa-chalkboard"></i><span>스마트 칠판</span>
                     </button>
 
-                    <button onclick="openEarnModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-lg">
-                        <i class="fa-solid fa-coins"></i><span>퀴즈 & 가위바위보</span>
+                    <!-- 퀴즈 버튼 (25초 쿨타임) -->
+                    <button onclick="openQuizModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-lg">
+                        <i class="fa-solid fa-book-open"></i><span>📚 퀴즈풀기</span>
                     </button>
+                    <!-- 가위바위보 버튼 (5회 제한, 25초 쿨타임) -->
+                    <button onclick="openRpsModal()" class="bg-pink-600 hover:bg-pink-500 text-white text-xs font-black px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-lg">
+                        <i class="fa-solid fa-hand-scissors"></i><span>✊ 가위바위보</span>
+                    </button>
+
                     <button id="teacherQuizBtn" onclick="openTeacherQuizModal()" class="hidden bg-purple-600 hover:bg-purple-500 text-white text-xs font-black px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5">
                         <i class="fa-solid fa-pen-to-square"></i><span>퀴즈 출제</span>
                     </button>
@@ -256,65 +262,52 @@
         </div>
     </main>
 
-    <!-- 퀴즈 & 가위바위보 모달 -->
-    <div id="earnModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+    <!-- 퀴즈 모달 (1회 풀면 즉시 닫히고 25초간 재진입 금지) -->
+    <div id="quizModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4">
             <div class="flex items-center justify-between">
-                <h3 class="font-black text-base text-white"><i class="fa-solid fa-coins text-amber-400 mr-2"></i>포인트 얻기</h3>
-                <button onclick="document.getElementById('earnModal').classList.add('hidden')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+                <h3 class="font-black text-base text-white"><i class="fa-solid fa-book-open text-indigo-400 mr-2"></i>퀴즈 풀기 (+100pt)</h3>
+                <button onclick="document.getElementById('quizModal').classList.add('hidden')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
-
-            <div class="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-2xl border border-slate-800 text-xs font-bold">
-                <button type="button" id="tabQuizBtn" onclick="switchEarn('quiz')" class="py-2.5 rounded-xl bg-indigo-600 text-white">📚 퀴즈 (25초 쿨타임)</button>
-                <button type="button" id="tabRpsBtn" onclick="switchEarn('rps')" class="py-2.5 rounded-xl text-slate-400">✊ 가위바위보 (5회 제한)</button>
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <p id="qText" class="text-sm font-bold text-white leading-relaxed">문제를 불러오는 중...</p>
+                <div id="qOptions" class="space-y-2 pt-1"></div>
             </div>
+            <div id="qFeedback" class="hidden p-3 rounded-xl text-xs font-bold text-center"></div>
+        </div>
+    </div>
 
-            <!-- 퀴즈 섹션 -->
-            <div id="quizSection" class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <select id="subjectFilter" onchange="nextQuiz()" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-indigo-300 focus:outline-none">
-                        <option value="all">전체 과목 랜덤</option>
-                        <option value="사회">🌍 비상 중1 사회</option>
-                        <option value="과학">🔬 중1 과학</option>
-                        <option value="수학">📐 중1 수학</option>
-                    </select>
-                    <span id="quizCooldownText" class="text-xs text-amber-400 font-bold hidden">⏳ 쿨타임 (25초)</span>
-                </div>
-                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
-                    <span id="quizTag" class="text-[11px] font-black text-indigo-400 bg-indigo-500/15 px-2.5 py-0.5 rounded-full">사회</span>
-                    <p id="qText" class="text-sm font-bold text-white leading-relaxed">문제를 불러오는 중...</p>
-                    <div id="qOptions" class="space-y-2 pt-1"></div>
-                </div>
-                <div id="qFeedback" class="hidden p-3 rounded-xl text-xs font-bold text-center"></div>
+    <!-- 가위바위보 모달 (5회 제한, 승패 결과 시각적 표시, 25초 쿨타임) -->
+    <div id="rpsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 space-y-4 text-center">
+            <div class="flex items-center justify-between">
+                <h3 class="font-black text-base text-white"><i class="fa-solid fa-hand-scissors text-pink-400 mr-2"></i>고퀄 가위바위보</h3>
+                <button onclick="document.getElementById('rpsModal').classList.add('hidden')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
             </div>
-
-            <!-- 가위바위보 섹션 -->
-            <div id="rpsSection" class="hidden space-y-4 text-center">
-                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3">
-                    <p class="text-xs text-slate-400 font-bold">승리 시 <span class="text-emerald-400">+150 pt</span> | 패배 시 <span class="text-red-400">-200 pt 감점</span> (남은 횟수: <span id="rpsCountDisplay" class="text-amber-400 font-black">5</span>/5)</p>
-                    <div class="flex items-center justify-center gap-6 py-4">
-                        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
-                            <div id="rpsMyHand" class="text-6xl mb-1">❓</div>
-                            <span class="text-xs font-bold text-slate-300">나</span>
-                        </div>
-                        <span class="text-xl font-black text-indigo-400 animate-pulse">VS</span>
-                        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
-                            <div id="rpsBotHand" class="text-6xl mb-1">🤖</div>
-                            <span class="text-xs font-bold text-slate-300">AI 선생님</span>
-                        </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5 space-y-3">
+                <p class="text-xs text-slate-400 font-bold">승리 시 <span class="text-emerald-400">+150 pt</span> | 패배 시 <span class="text-red-400">-200 pt 감점</span> (남은 횟수: <span id="rpsCountDisplay" class="text-amber-400 font-black">5</span>/5)</p>
+                <div class="flex items-center justify-center gap-6 py-4">
+                    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+                        <div id="rpsMyHand" class="text-6xl mb-1">❓</div>
+                        <span class="text-xs font-bold text-slate-300">나</span>
                     </div>
-                    <div id="rpsResultBox" class="p-3 rounded-xl text-xs font-black bg-slate-900 text-indigo-300 border border-slate-800">가위, 바위, 보 중 하나를 선택하세요!</div>
+                    <span class="text-xl font-black text-indigo-400 animate-pulse">VS</span>
+                    <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+                        <div id="rpsBotHand" class="text-6xl mb-1">🤖</div>
+                        <span class="text-xs font-bold text-slate-300">AI 선생님</span>
+                    </div>
                 </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <button onclick="playRps('가위')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">✌️ 가위</button>
-                    <button onclick="playRps('바위')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">✊ 바위</button>
-                    <button onclick="playRps('보')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">🖐️ 보</button>
-                </div>
+                <div id="rpsResultBox" class="p-3 rounded-xl text-xs font-black bg-slate-900 text-indigo-300 border border-slate-800">가위, 바위, 보 중 하나를 선택하세요!</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <button onclick="playRps('가위')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">✌️ 가위</button>
+                <button onclick="playRps('바위')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">✊ 바위</button>
+                <button onclick="playRps('보')" class="bg-slate-800 hover:bg-indigo-600 py-3.5 rounded-2xl text-xl font-black shadow-md transition">🖐️ 보</button>
             </div>
         </div>
     </div>
 
-    <!-- 선생님 퀴즈 모달 -->
+    <!-- 선생님 퀴즈 만들기 모달 -->
     <div id="teacherQuizModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-4">
             <div class="flex items-center justify-between">
@@ -352,7 +345,7 @@
         </div>
     </div>
 
-    <!-- 후원 모달 (최소 100pt 이상, 나가기/취소 버튼 포함) -->
+    <!-- 후원 모달 (최소 100pt 이상, 나가기 버튼 포함) -->
     <div id="donateModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 space-y-4">
             <h3 class="font-black text-base text-white"><i class="fa-solid fa-gift text-amber-400 mr-2"></i>후원하기 (최소 100pt 이상)</h3>
@@ -403,6 +396,7 @@
             lockUntil: 0,
             currentQuiz: null,
             quizCooldownUntil: 0,
+            rpsCooldownUntil: 0,
             rpsCount: 5,
             isSecretChat: false,
             customTeacherQuiz: null,
@@ -807,20 +801,12 @@
             box.scrollTop = box.scrollHeight;
         }
 
-        function openEarnModal() { document.getElementById('earnModal').classList.remove('hidden'); switchEarn('quiz'); }
-        function switchEarn(tab) {
-            document.getElementById('quizSection').classList.toggle('hidden', tab !== 'quiz');
-            document.getElementById('rpsSection').classList.toggle('hidden', tab !== 'rps');
-            document.getElementById('tabQuizBtn').className = tab === 'quiz' ? 'py-2.5 rounded-xl bg-indigo-600 text-white' : 'py-2.5 rounded-xl text-slate-400';
-            document.getElementById('tabRpsBtn').className = tab === 'rps' ? 'py-2.5 rounded-xl bg-indigo-600 text-white' : 'py-2.5 rounded-xl text-slate-400';
-            if (tab === 'quiz' && !state.currentQuiz) nextQuiz();
-        }
-
-        function nextQuiz() {
+        // 퀴즈 모달 열기 (25초 쿨타임 엄격 검사)
+        function openQuizModal() {
             const now = Date.now();
             if (now < state.quizCooldownUntil) {
                 const remain = Math.ceil((state.quizCooldownUntil - now) / 1000);
-                return showToast(`⏳ 25초 쿨타임 중입니다! (${remain}초 남음)`, true);
+                return showToast(`⏳ 퀴즈 쿨타임 중입니다! (${remain}초 남음)`, true);
             }
 
             let item = state.customTeacherQuiz || QUIZ_BANK[Math.floor(Math.random() * QUIZ_BANK.length)];
@@ -832,6 +818,7 @@
             document.getElementById('qOptions').innerHTML = opts.map((o, i) => `
                 <button onclick="answerQuiz('${o}')" class="w-full text-left bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-xs font-bold text-slate-200">${i+1}. ${escapeHtml(o)}</button>
             `).join('');
+            document.getElementById('quizModal').classList.remove('hidden');
         }
 
         function answerQuiz(chosen) {
@@ -847,25 +834,27 @@
                 fb.innerText = `오답! 정답은 [${state.currentQuiz.correct}] 입니다.`;
             }
 
-            document.getElementById('earnModal').classList.add('hidden');
+            // 1회 풀면 즉시 닫고 25초간 재접근 차단
+            document.getElementById('quizModal').classList.add('hidden');
             showToast('퀴즈 완료! 25초 동안 쿨타임이 시작됩니다.', !correct);
-
             state.quizCooldownUntil = Date.now() + 25000;
-            const cdText = document.getElementById('quizCooldownText');
-            cdText.classList.remove('hidden');
-            let remain = 25;
-            const cdInterval = setInterval(() => {
-                remain--;
-                cdText.innerText = `⏳ 쿨타임 (${remain}초)`;
-                if (remain <= 0) {
-                    clearInterval(cdInterval);
-                    cdText.classList.add('hidden');
-                }
-            }, 1000);
+        }
+
+        // 가위바위보 모달 열기 (25초 쿨타임 및 5회 소진 검사)
+        function openRpsModal() {
+            const now = Date.now();
+            if (now < state.rpsCooldownUntil) {
+                const remain = Math.ceil((state.rpsCooldownUntil - now) / 1000);
+                return showToast(`⏳ 가위바위보 쿨타임 중입니다! (${remain}초 남음)`, true);
+            }
+            if (state.rpsCount <= 0) {
+                return showToast('오늘 가위바위보 횟수(5회)를 모두 소모했습니다!', true);
+            }
+            document.getElementById('rpsModal').classList.remove('hidden');
         }
 
         function playRps(user) {
-            if (state.rpsCount <= 0) return showToast('오늘 가위바위보 횟수(5회)를 모두 소모했습니다!', true);
+            if (state.rpsCount <= 0) return;
             state.rpsCount--;
             updateUI();
 
@@ -888,12 +877,23 @@
                 showToast('가위바위보 승리! +150pt');
             } else {
                 state.balance -= 200;
-                if (state.balance < 0) state.balance = 0;
+                if (state.balance < 0) state.balance = 0; // 마이너스 방지
                 resBox.className = 'p-3 rounded-xl text-xs font-black bg-red-600/20 text-red-300 border border-red-500/40';
                 resBox.innerText = `😢 패배! (-200pt 감점)`;
                 showToast('가위바위보 패배! -200pt 감점', true);
             }
             updateUI();
+
+            // 5회 모두 소모하거나 1판 끝날 때 25초 쿨타임 적용 후 모달 닫기
+            setTimeout(() => {
+                document.getElementById('rpsModal').classList.add('hidden');
+                if (state.rpsCount <= 0) {
+                    showToast('가위바위보 5회를 모두 사용하셨습니다!');
+                } else {
+                    showToast('가위바위보 완료! 25초 동안 쿨타임이 시작됩니다.');
+                }
+                state.rpsCooldownUntil = Date.now() + 25000;
+            }, 1200);
         }
 
         function openTeacherQuizModal() { if (state.isTeacher) document.getElementById('teacherQuizModal').classList.remove('hidden'); }
