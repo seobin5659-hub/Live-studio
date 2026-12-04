@@ -1,15 +1,39 @@
 /**
- * 마크 생존자 3D - 순수 WebSocket 실시간 멀티플레이 서버 (server.js)
+ * 마크 생존자 3D - HTTP 웹페이지 서빙 + WebSocket 실시간 멀티플레이 서버 (server.js)
  *
  * [실행 방법]
  * 1. 패키지 설치: npm install
  * 2. 서버 실행: node server.js
  */
 
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const WebSocket = require('ws');
 
 const PORT = process.env.PORT || 8080;
-const wss = new WebSocket.Server({ port: PORT });
+
+// 브라우저로 접속 시 같은 폴더의 index.html을 바로 띄워주는 HTTP 서버
+const server = http.createServer((req, res) => {
+    if (req.url === '/' || req.url.startsWith('/index.html')) {
+        const htmlPath = path.join(__dirname, 'index.html');
+        fs.readFile(htmlPath, (err, data) => {
+            if (err) {
+                res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('마크 생존자 3D 멀티플레이 서버가 정상 작동 중입니다! (index.html 파일을 같은 폴더에 넣으면 웹에서도 바로 실행됩니다)');
+                return;
+            }
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(data);
+        });
+    } else {
+        res.writeHead(404);
+        res.end('Not Found');
+    }
+});
+
+// 같은 포트에서 WebSocket 멀티플레이 서버 동시 실행
+const wss = new WebSocket.Server({ server });
 
 // 방 코드별 상태 관리: roomCode -> { players: Map, worldChanges: Map, shieldRadius: number, timeOfDay: number }
 const rooms = new Map();
@@ -206,4 +230,6 @@ wss.on('connection', (ws) => {
     });
 });
 
-console.log(`🚀 마크 생존자 3D 멀티플레이 전용 서버가 포트 ${PORT}에서 실행 중입니다.`);
+server.listen(PORT, () => {
+    console.log(`🚀 마크 생존자 3D 웹 + 멀티플레이 서버가 포트 ${PORT}에서 실행 중입니다.`);
+});
