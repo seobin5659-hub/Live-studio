@@ -13,19 +13,42 @@ const WebSocket = require('ws');
 
 const PORT = process.env.PORT || 8080;
 
-// 브라우저로 접속 시 같은 폴더의 index.html을 바로 띄워주는 HTTP 서버
+// index.html 파일 경로를 여러 위치에서 자동으로 탐색
+function findIndexHtmlPath() {
+    const candidates = [
+        path.join(__dirname, 'index.html'),
+        path.join(__dirname, 'public', 'index.html'),
+        path.join(process.cwd(), 'index.html'),
+        path.join(process.cwd(), 'public', 'index.html')
+    ];
+    for (const p of candidates) {
+        if (fs.existsSync(p)) return p;
+    }
+    return null;
+}
+
+// 브라우저로 접속 시 index.html을 바로 띄워주는 HTTP 서버
 const server = http.createServer((req, res) => {
-    if (req.url === '/' || req.url.startsWith('/index.html')) {
-        const htmlPath = path.join(__dirname, 'index.html');
+    const cleanUrl = (req.url || '/').split('?')[0];
+    if (cleanUrl === '/' || cleanUrl === '/index.html') {
+        const htmlPath = findIndexHtmlPath();
+        if (!htmlPath) {
+            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('서버는 정상 작동 중입니다! GitHub 저장소에 server.js와 같은 폴더에 index.html을 올려주세요.');
+            return;
+        }
         fs.readFile(htmlPath, (err, data) => {
             if (err) {
-                res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-                res.end('마크 생존자 3D 멀티플레이 서버가 정상 작동 중입니다! (index.html 파일을 같은 폴더에 넣으면 웹에서도 바로 실행됩니다)');
+                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('index.html 읽기 오류: ' + err.message);
                 return;
             }
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(data);
         });
+    } else if (cleanUrl === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
     } else {
         res.writeHead(404);
         res.end('Not Found');
@@ -73,6 +96,19 @@ setInterval(() => {
     });
 }, 100);
 
+// Render 등 클라우드 환경에서 WebSocket 연결이 유휴 상태로 끊어지지 않도록 하트비트 유지
+const heartbeatInterval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+        if (ws.isAlive === false) return ws.terminate();
+        ws.isAlive = false;
+        ws.ping();
+    });
+}, 25000);
+
+wss.on('close', () => {
+    clearInterval(heartbeatInterval);
+});
+
 function leaveCurrentRoom(ws) {
     if (!ws.roomCode || !ws.playerId) return;
     const room = rooms.get(ws.roomCode);
@@ -97,6 +133,11 @@ function leaveCurrentRoom(ws) {
 }
 
 wss.on('connection', (ws) => {
+    ws.isAlive = true;
+    ws.on('pong', () => {
+        ws.isAlive = true;
+    });
+
     const playerId = 'P_' + Math.random().toString(36).substring(2, 8).toUpperCase();
     ws.playerId = playerId;
     ws.roomCode = null;
@@ -179,26 +220,34 @@ wss.on('connection', (ws) => {
                 break;
 
             case 'BLOCK_PLACE': {
-                const key = `${msg.x},${msg.y},${msg.z}`;
+                const bx = Math.round(Number(msg.x));
+                const by = Math.round(Number(msg.y));
+                const bz = Math.round(Number(msg.z));
+                if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
+                const key = `${bx},${by},${bz}`;
                 room.worldChanges.set(key, { action: 'place', type: msg.blockType });
                 broadcastToRoom(room.code, {
                     type: 'BLOCK_PLACE',
-                    x: msg.x,
-                    y: msg.y,
-                    z: msg.z,
+                    x: bx,
+                    y: by,
+                    z: bz,
                     blockType: msg.blockType
                 }, ws);
                 break;
             }
 
             case 'BLOCK_BREAK': {
-                const key = `${msg.x},${msg.y},${msg.z}`;
+                const bx = Math.round(Number(msg.x));
+                const by = Math.round(Number(msg.y));
+                const bz = Math.round(Number(msg.z));
+                if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
+                const key = `${bx},${by},${bz}`;
                 room.worldChanges.set(key, { action: 'break' });
                 broadcastToRoom(room.code, {
                     type: 'BLOCK_BREAK',
-                    x: msg.x,
-                    y: msg.y,
-                    z: msg.z
+                    x: bx,
+                    y: by,
+                    z: bz
                 }, ws);
                 break;
             }
