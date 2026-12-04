@@ -1,10 +1,9 @@
 /**
- * 마크 생존자 3D - 방 코드(Room Code) 기반 실시간 멀티플레이 서버 (server.js)
+ * 마크 생존자 3D - 순수 WebSocket 실시간 멀티플레이 서버 (server.js)
  *
  * [실행 방법]
- * 1. 터미널에서 패키지 설치: npm init -y && npm install ws
+ * 1. 패키지 설치: npm install
  * 2. 서버 실행: node server.js
- * 3. 기본 포트: ws://localhost:8080
  */
 
 const WebSocket = require('ws');
@@ -43,7 +42,7 @@ function broadcastToRoom(roomCode, data, excludeWs = null) {
     });
 }
 
-// 모든 활성 방의 낮/밤 시간 진행
+// 활성 방 시간 진행
 setInterval(() => {
     rooms.forEach((room) => {
         room.timeOfDay = (room.timeOfDay + 0.00045) % 1.0;
@@ -65,7 +64,6 @@ function leaveCurrentRoom(ws) {
             console.log(`[퇴장][방:${ws.roomCode}] ${leaving.nickname} (${ws.playerId}) | 남은 인원: ${room.players.size}명`);
         }
 
-        // 방에 아무도 남지 않으면 메모리 정리
         if (room.players.size === 0) {
             rooms.delete(ws.roomCode);
             console.log(`[방 삭제] 빈 방 정리됨: ${ws.roomCode}`);
@@ -110,7 +108,7 @@ wss.on('connection', (ws) => {
 
             console.log(`[입장][방:${room.code}] ${playerObj.nickname} (${playerId}) | 현재 인원: ${room.players.size}명`);
 
-            // 본인에게 현재 방의 지형 변경 내역, 모닥불 보호막 크기, 접속자 목록 전달
+            // 본인에게 현재 방의 월드 변경 내역, 모닥불 보호막, 접속자 목록 전송
             ws.send(JSON.stringify({
                 type: 'INIT',
                 selfId: playerId,
@@ -121,7 +119,7 @@ wss.on('connection', (ws) => {
                 timeOfDay: room.timeOfDay
             }));
 
-            // 같은 방의 다른 플레이어들에게 신규 입장 알림
+            // 같은 방 다른 플레이어들에게 신규 입장 알림
             broadcastToRoom(room.code, {
                 type: 'PLAYER_JOIN',
                 player: playerObj
@@ -129,7 +127,6 @@ wss.on('connection', (ws) => {
             return;
         }
 
-        // 방에 입장한 이후의 실시간 동기화 이벤트 처리
         const room = rooms.get(ws.roomCode);
         if (!room) return;
         const p = room.players.get(playerId);
@@ -209,4 +206,4 @@ wss.on('connection', (ws) => {
     });
 });
 
-console.log(`🚀 마크 생존자 3D 방 코드 멀티플레이 서버가 포트 ${PORT}에서 실행 중입니다.`);
+console.log(`🚀 마크 생존자 3D 멀티플레이 전용 서버가 포트 ${PORT}에서 실행 중입니다.`);
