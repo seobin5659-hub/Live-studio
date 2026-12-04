@@ -69,30 +69,31 @@ function getOrCreateRoom(rawCode) {
             players: new Map(),
             worldChanges: new Map(),
             shieldRadius: 6.0,
-            timeOfDay: 0.22
+            timeOfDay: 0.22,
+            dayCount: 1
         });
     }
     return rooms.get(code);
 }
 
 // 특정 방(roomCode)에 속한 플레이어들에게만 JSON 메시지 브로드캐스트
-function broadcastToRoom(roomCode, data, excludeWs = null) {
-    const payload = JSON.stringify(data);
-    wss.clients.forEach((client) => {
-        if (
-            client !== excludeWs &&
-            client.readyState === WebSocket.OPEN &&
-            client.roomCode === roomCode
-        ) {
-            client.send(payload);
-        }
-    });
-}
-
-// 활성 방 시간 진행
+// 활성 방 시간 진행 및 주기적 시간 동기화 방송
+let tickCounter = 0;
 setInterval(() => {
+    tickCounter++;
     rooms.forEach((room) => {
+        const prevTime = room.timeOfDay;
         room.timeOfDay = (room.timeOfDay + 0.00045) % 1.0;
+        if (room.timeOfDay < prevTime) {
+            room.dayCount = (room.dayCount || 1) + 1;
+        }
+        if (tickCounter % 20 === 0 && room.players.size > 0) {
+            broadcastToRoom(room.code, {
+                type: 'TIME_SYNC',
+                timeOfDay: room.timeOfDay,
+                dayCount: room.dayCount
+            });
+        }
     });
 }, 100);
 
@@ -172,8 +173,7 @@ wss.on('connection', (ws) => {
             room.players.set(playerId, playerObj);
 
             console.log(`[입장][방:${room.code}] ${playerObj.nickname} (${playerId}) | 현재 인원: ${room.players.size}명`);
-
-            // 본인에게 현재 방의 월드 변경 내역, 모닥불 보호막, 접속자 목록 전송
+            // 본인에게 현재 방의 월드 변경 내역, 모닥불 보호막, 시간, 접속자 목록 전송
             ws.send(JSON.stringify({
                 type: 'INIT',
                 selfId: playerId,
@@ -181,7 +181,8 @@ wss.on('connection', (ws) => {
                 players: Array.from(room.players.values()),
                 worldChanges: Array.from(room.worldChanges.entries()),
                 shieldRadius: room.shieldRadius,
-                timeOfDay: room.timeOfDay
+                timeOfDay: room.timeOfDay,
+                dayCount: room.dayCount || 1
             }));
 
             // 같은 방 다른 플레이어들에게 신규 입장 알림
@@ -259,6 +260,13 @@ wss.on('connection', (ws) => {
                     shieldRadius: room.shieldRadius,
                     by: p.nickname
                 });
+                break;
+
+            case 'SWING':
+                broadcastToRoom(room.code, {
+                    type: 'PLAYER_SWING',
+                    id: playerId
+                }, ws);
                 break;
 
             case 'CHAT':
