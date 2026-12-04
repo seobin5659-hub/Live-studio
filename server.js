@@ -1,9 +1,5 @@
 /**
- * 마크 생존자 3D - HTTP 웹페이지 서빙 + WebSocket 실시간 멀티플레이 서버 (server.js)
- *
- * [실행 방법]
- * 1. 패키지 설치: npm install
- * 2. 서버 실행: node server.js
+ * 마크 생존자 3D - 초경량 저지연(Zero-Lag) HTTP + WebSocket 멀티플레이 서버 (server.js)
  */
 
 const http = require('http');
@@ -13,7 +9,6 @@ const WebSocket = require('ws');
 
 const PORT = process.env.PORT || 8080;
 
-// index.html 파일 경로를 여러 위치에서 자동으로 탐색
 function findIndexHtmlPath() {
     const candidates = [
         path.join(__dirname, 'index.html'),
@@ -27,14 +22,13 @@ function findIndexHtmlPath() {
     return null;
 }
 
-// 브라우저로 접속 시 index.html을 바로 띄워주는 HTTP 서버
 const server = http.createServer((req, res) => {
     const cleanUrl = (req.url || '/').split('?')[0];
     if (cleanUrl === '/' || cleanUrl === '/index.html') {
         const htmlPath = findIndexHtmlPath();
         if (!htmlPath) {
             res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('서버는 정상 작동 중입니다! GitHub 저장소에 server.js와 같은 폴더에 index.html을 올려주세요.');
+            res.end('서버 실행 중! GitHub 저장소에 server.js와 같은 폴더에 index.html을 올려주세요.');
             return;
         }
         fs.readFile(htmlPath, (err, data) => {
@@ -43,7 +37,10 @@ const server = http.createServer((req, res) => {
                 res.end('index.html 읽기 오류: ' + err.message);
                 return;
             }
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'no-cache'
+            });
             res.end(data);
         });
     } else if (cleanUrl === '/health') {
@@ -55,10 +52,9 @@ const server = http.createServer((req, res) => {
     }
 });
 
-// 같은 포트에서 WebSocket 멀티플레이 서버 동시 실행
-const wss = new WebSocket.Server({ server });
+// perMessageDeflate: false 로 설정해 실시간 게임 소형 패킷 압축 지연(CPU 렉) 제거
+const wss = new WebSocket.Server({ server, perMessageDeflate: false });
 
-// 방 코드별 상태 관리: roomCode -> { players: Map, worldChanges: Map, shieldRadius: number, timeOfDay: number }
 const rooms = new Map();
 
 function getOrCreateRoom(rawCode) {
@@ -67,6 +63,7 @@ function getOrCreateRoom(rawCode) {
         rooms.set(code, {
             code,
             players: new Map(),
+            clients: new Set(),
             worldChanges: new Map(),
             shieldRadius: 6.0,
             timeOfDay: 0.22,
@@ -76,28 +73,38 @@ function getOrCreateRoom(rawCode) {
     return rooms.get(code);
 }
 
-// 특정 방(roomCode)에 속한 플레이어들에게만 JSON 메시지 브로드캐스트
-// 활성 방 시간 진행 및 주기적 시간 동기화 방송
+// 초고속 방 브로드캐스트 (직렬화 1회 수행 후 전송)
+function broadcastToRoom(room, payloadObj, excludeWs = null) {
+    if (!room || room.clients.size === 0) return;
+    const raw = JSON.stringify(payloadObj);
+    room.clients.forEach((client) => {
+        if (client !== excludeWs && client.readyState === WebSocket.OPEN) {
+            client.send(raw);
+        }
+    });
+}
+
+// 활성 방 시간 진행 (2초마다 1회 경량 동기화)
 let tickCounter = 0;
 setInterval(() => {
     tickCounter++;
     rooms.forEach((room) => {
+        if (room.clients.size === 0) return;
         const prevTime = room.timeOfDay;
         room.timeOfDay = (room.timeOfDay + 0.00045) % 1.0;
         if (room.timeOfDay < prevTime) {
             room.dayCount = (room.dayCount || 1) + 1;
         }
-        if (tickCounter % 20 === 0 && room.players.size > 0) {
-            broadcastToRoom(room.code, {
+        if (tickCounter % 20 === 0) {
+            broadcastToRoom(room, {
                 type: 'TIME_SYNC',
-                timeOfDay: room.timeOfDay,
-                dayCount: room.dayCount
+                t: Number(room.timeOfDay.toFixed(4)),
+                d: room.dayCount
             });
         }
     });
 }, 100);
 
-// Render 등 클라우드 환경에서 WebSocket 연결이 유휴 상태로 끊어지지 않도록 하트비트 유지
 const heartbeatInterval = setInterval(() => {
     wss.clients.forEach((ws) => {
         if (ws.isAlive === false) return ws.terminate();
@@ -106,28 +113,17 @@ const heartbeatInterval = setInterval(() => {
     });
 }, 25000);
 
-wss.on('close', () => {
-    clearInterval(heartbeatInterval);
-});
+wss.on('close', () => clearInterval(heartbeatInterval));
 
 function leaveCurrentRoom(ws) {
     if (!ws.roomCode || !ws.playerId) return;
     const room = rooms.get(ws.roomCode);
     if (room) {
-        const leaving = room.players.get(ws.playerId);
+        room.clients.delete(ws);
         room.players.delete(ws.playerId);
-        broadcastToRoom(ws.roomCode, {
-            type: 'PLAYER_LEAVE',
-            id: ws.playerId
-        }, ws);
-
-        if (leaving) {
-            console.log(`[퇴장][방:${ws.roomCode}] ${leaving.nickname} (${ws.playerId}) | 남은 인원: ${room.players.size}명`);
-        }
-
-        if (room.players.size === 0) {
+        broadcastToRoom(room, { type: 'PLAYER_LEAVE', id: ws.playerId }, ws);
+        if (room.clients.size === 0) {
             rooms.delete(ws.roomCode);
-            console.log(`[방 삭제] 빈 방 정리됨: ${ws.roomCode}`);
         }
     }
     ws.roomCode = null;
@@ -135,11 +131,9 @@ function leaveCurrentRoom(ws) {
 
 wss.on('connection', (ws) => {
     ws.isAlive = true;
-    ws.on('pong', () => {
-        ws.isAlive = true;
-    });
+    ws.on('pong', () => { ws.isAlive = true; });
 
-    const playerId = 'P_' + Math.random().toString(36).substring(2, 8).toUpperCase();
+    const playerId = 'P_' + Math.random().toString(36).substring(2, 7).toUpperCase();
     ws.playerId = playerId;
     ws.roomCode = null;
 
@@ -151,12 +145,11 @@ wss.on('connection', (ws) => {
             return;
         }
 
-        // 1. 방 코드로 입장 (JOIN_ROOM)
         if (msg.type === 'JOIN_ROOM') {
             leaveCurrentRoom(ws);
-
             const room = getOrCreateRoom(msg.roomCode);
             ws.roomCode = room.code;
+            room.clients.add(ws);
 
             const playerObj = {
                 id: playerId,
@@ -166,14 +159,10 @@ wss.on('connection', (ws) => {
                 x: 0,
                 y: 0.5,
                 z: 4,
-                yaw: 0,
-                pitch: 0,
-                heldItem: 'wood_sword'
+                yaw: 0
             };
             room.players.set(playerId, playerObj);
 
-            console.log(`[입장][방:${room.code}] ${playerObj.nickname} (${playerId}) | 현재 인원: ${room.players.size}명`);
-            // 본인에게 현재 방의 월드 변경 내역, 모닥불 보호막, 시간, 접속자 목록 전송
             ws.send(JSON.stringify({
                 type: 'INIT',
                 selfId: playerId,
@@ -185,11 +174,7 @@ wss.on('connection', (ws) => {
                 dayCount: room.dayCount || 1
             }));
 
-            // 같은 방 다른 플레이어들에게 신규 입장 알림
-            broadcastToRoom(room.code, {
-                type: 'PLAYER_JOIN',
-                player: playerObj
-            }, ws);
+            broadcastToRoom(room, { type: 'PLAYER_JOIN', player: playerObj }, ws);
             return;
         }
 
@@ -199,39 +184,35 @@ wss.on('connection', (ws) => {
         if (!p) return;
 
         switch (msg.type) {
-            case 'MOVE':
-                p.x = Number(msg.x) || 0;
-                p.y = Number(msg.y) || 0.5;
-                p.z = Number(msg.z) || 0;
-                p.yaw = Number(msg.yaw) || 0;
-                p.pitch = Number(msg.pitch) || 0;
-                if (msg.heldItem !== undefined) p.heldItem = msg.heldItem;
+            case 'M': // 초경량 이동 패킷 [x, y, z, yaw]
+            case 'MOVE': {
+                const nx = Array.isArray(msg.d) ? Number(msg.d[0]) : Number(msg.x);
+                const ny = Array.isArray(msg.d) ? Number(msg.d[1]) : Number(msg.y);
+                const nz = Array.isArray(msg.d) ? Number(msg.d[2]) : Number(msg.z);
+                const nyaw = Array.isArray(msg.d) ? Number(msg.d[3]) : Number(msg.yaw);
 
-                broadcastToRoom(room.code, {
-                    type: 'PLAYER_MOVE',
-                    id: playerId,
-                    nickname: p.nickname,
-                    x: p.x,
-                    y: p.y,
-                    z: p.z,
-                    yaw: p.yaw,
-                    pitch: p.pitch,
-                    heldItem: p.heldItem
+                p.x = Number.isFinite(nx) ? nx : p.x;
+                p.y = Number.isFinite(ny) ? ny : p.y;
+                p.z = Number.isFinite(nz) ? nz : p.z;
+                p.yaw = Number.isFinite(nyaw) ? nyaw : p.yaw;
+
+                // 배열 패킷으로 초경량 브로드캐스트
+                broadcastToRoom(room, {
+                    type: 'M',
+                    d: [playerId, p.x, p.y, p.z, p.yaw]
                 }, ws);
                 break;
+            }
 
             case 'BLOCK_PLACE': {
                 const bx = Math.round(Number(msg.x));
                 const by = Math.round(Number(msg.y));
                 const bz = Math.round(Number(msg.z));
                 if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
-                const key = `${bx},${by},${bz}`;
-                room.worldChanges.set(key, { action: 'place', type: msg.blockType });
-                broadcastToRoom(room.code, {
+                room.worldChanges.set(`${bx},${by},${bz}`, { action: 'place', type: msg.blockType });
+                broadcastToRoom(room, {
                     type: 'BLOCK_PLACE',
-                    x: bx,
-                    y: by,
-                    z: bz,
+                    x: bx, y: by, z: bz,
                     blockType: msg.blockType
                 }, ws);
                 break;
@@ -242,20 +223,17 @@ wss.on('connection', (ws) => {
                 const by = Math.round(Number(msg.y));
                 const bz = Math.round(Number(msg.z));
                 if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
-                const key = `${bx},${by},${bz}`;
-                room.worldChanges.set(key, { action: 'break' });
-                broadcastToRoom(room.code, {
+                room.worldChanges.set(`${bx},${by},${bz}`, { action: 'break' });
+                broadcastToRoom(room, {
                     type: 'BLOCK_BREAK',
-                    x: bx,
-                    y: by,
-                    z: bz
+                    x: bx, y: by, z: bz
                 }, ws);
                 break;
             }
 
             case 'CAMPFIRE_FEED':
                 room.shieldRadius = Math.min(24.0, room.shieldRadius + 0.5);
-                broadcastToRoom(room.code, {
+                broadcastToRoom(room, {
                     type: 'SHIELD_UPDATE',
                     shieldRadius: room.shieldRadius,
                     by: p.nickname
@@ -263,15 +241,12 @@ wss.on('connection', (ws) => {
                 break;
 
             case 'SWING':
-                broadcastToRoom(room.code, {
-                    type: 'PLAYER_SWING',
-                    id: playerId
-                }, ws);
+                broadcastToRoom(room, { type: 'PLAYER_SWING', id: playerId }, ws);
                 break;
 
             case 'CHAT':
                 if (typeof msg.text === 'string' && msg.text.trim()) {
-                    broadcastToRoom(room.code, {
+                    broadcastToRoom(room, {
                         type: 'CHAT',
                         id: playerId,
                         nickname: p.nickname,
@@ -282,11 +257,9 @@ wss.on('connection', (ws) => {
         }
     });
 
-    ws.on('close', () => {
-        leaveCurrentRoom(ws);
-    });
+    ws.on('close', () => leaveCurrentRoom(ws));
 });
 
 server.listen(PORT, () => {
-    console.log(`🚀 마크 생존자 3D 웹 + 멀티플레이 서버가 포트 ${PORT}에서 실행 중입니다.`);
+    console.log(`🚀 초경량 멀티플레이 서버가 포트 ${PORT}에서 실행 중입니다.`);
 });
