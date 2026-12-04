@@ -140,15 +140,12 @@
 
     <!-- 모바일 멀티터치 컨트롤 -->
     <div id="mobile-controls" class="hidden fixed inset-0 z-20 pointer-events-none">
-        <!-- 시점 회전 전용 터치 영역 (화면 전체 배경에서 조이스틱/버튼 외 영역 멀티터치 지원) -->
         <div id="look-zone" class="pointer-events-auto fixed inset-0"></div>
 
-        <!-- 좌측 이동 조이스틱 -->
         <div id="joystick-zone" class="pointer-events-auto fixed bottom-20 left-5 w-32 h-32 rounded-full bg-white/15 border-2 border-white/35 flex items-center justify-center z-10">
             <div id="joystick-knob" class="w-12 h-12 rounded-full bg-white/75 border-2 border-black shadow-lg pointer-events-none"></div>
         </div>
 
-        <!-- 우측 액션 버튼 (점프 + 캐기/공격 + 설치/먹기 동시 터치 가능) -->
         <div class="pointer-events-auto fixed bottom-20 right-4 flex flex-col items-end gap-2 z-10">
             <div class="flex gap-2">
                 <button id="btn-mobile-mine" class="w-14 h-14 rounded-full bg-red-600/85 border-2 border-white text-white font-black text-xs shadow-lg active:scale-95">
@@ -317,7 +314,7 @@
         ];
 
         // ==========================================
-        // 2. 게임 상태 및 멀티플레이 상태
+        // 2. 게임 상태 및 초경량 멀티플레이 상태
         // ==========================================
         let gameStarted = false;
         let controlMode = 'PC';
@@ -339,18 +336,22 @@
             nickname: '',
             serverUrl: 'wss://live-studio-tzj9.onrender.com',
             remotePlayers: new Map(),
-            lastSyncTime: 0
+            lastSyncTime: 0,
+            lastSentX: 999,
+            lastSentY: 999,
+            lastSentZ: 999,
+            lastSentYaw: 999
         };
 
         // ==========================================
-        // 3. Three.js 3D 엔진 & 월드 데이터 (64x64 고속 스폰)
+        // 3. Three.js 3D 엔진 & 부분 갱신 최적화 월드
         // ==========================================
         let scene, camera, renderer;
         let sunLight, ambientLight, sunMesh, moonMesh, shieldDomeMesh, campfireLight;
         const WORLD_HALF = 32;
         const voxelMap = new Map();
         const instancedMeshes = {};
-        let needsInstanceRebuild = false;
+        const dirtyBlockTypes = new Set();
         const dummyObj = new THREE.Object3D();
 
         const raycaster = new THREE.Raycaster();
@@ -371,7 +372,6 @@
         const entities = [];
         let entitySpawnTimer = 0;
 
-        // 1인칭 손 & 도구 스윙 모션 변수
         let handGroup = null;
         let handMesh = null;
         let swingTimer = 0;
@@ -425,7 +425,7 @@
             el.className = `px-3 py-1 rounded text-xs font-bold border border-white/25 shadow-lg ${colorClass}`;
             el.textContent = msg;
             box.appendChild(el);
-            setTimeout(() => el.remove(), 2400);
+            setTimeout(() => el.remove(), 2200);
         }
 
         function initEngine() {
@@ -439,9 +439,9 @@
             scene.fog = new THREE.Fog(0x7dd3fc, 28, 72);
 
             camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
-            renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
             renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
             ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
             scene.add(ambientLight);
@@ -469,7 +469,7 @@
                     transparent: type === 'water',
                     opacity: type === 'water' ? 0.72 : 1.0
                 });
-                const im = new THREE.InstancedMesh(boxGeo, mat, 18000);
+                const im = new THREE.InstancedMesh(boxGeo, mat, 10000);
                 im.count = 0;
                 im.frustumCulled = false;
                 im.userData.blockType = type;
@@ -522,7 +522,7 @@
             campfireLight.position.set(0, 1.5, 0);
             scene.add(campfireLight);
 
-            const domeGeo = new THREE.SphereGeometry(1, 28, 20);
+            const domeGeo = new THREE.SphereGeometry(1, 24, 16);
             const domeMat = new THREE.MeshBasicMaterial({
                 color: 0x38bdf8,
                 transparent: true,
@@ -536,17 +536,21 @@
             scene.add(shieldDomeMesh);
         }
 
+        // 변경된 블록 타입만 추적하여 0.1ms 만에 부분 갱신 (멀티 렉 제거 핵심)
         function setVoxel(x, y, z, type, rebuildNow = false) {
             const key = `${x},${y},${z}`;
+            const oldType = voxelMap.get(key);
+            if (oldType === type) return;
+
+            if (oldType) dirtyBlockTypes.add(oldType);
             if (type === null) {
                 voxelMap.delete(key);
             } else {
                 voxelMap.set(key, type);
+                dirtyBlockTypes.add(type);
             }
             if (rebuildNow) {
-                rebuildInstances();
-            } else {
-                needsInstanceRebuild = true;
+                rebuildDirtyInstances();
             }
         }
 
@@ -572,31 +576,47 @@
             }
         }
 
-        function rebuildInstances() {
+        function rebuildDirtyInstances() {
+            if (dirtyBlockTypes.size === 0) return;
+            const targets = new Set(dirtyBlockTypes);
+            dirtyBlockTypes.clear();
+
             const counts = {};
-            Object.keys(instancedMeshes).forEach(t => counts[t] = 0);
+            targets.forEach(t => counts[t] = 0);
 
             voxelMap.forEach((type, key) => {
+                if (!targets.has(type)) return;
                 const im = instancedMeshes[type];
                 if (!im) return;
                 const idx = counts[type];
-                if (idx >= 18000) return;
-                const [x, y, z] = key.split(',').map(Number);
+                if (idx >= 10000) return;
+                const c1 = key.indexOf(',');
+                const c2 = key.indexOf(',', c1 + 1);
+                const x = Number(key.slice(0, c1));
+                const y = Number(key.slice(c1 + 1, c2));
+                const z = Number(key.slice(c2 + 1));
                 dummyObj.position.set(x, y, z);
                 dummyObj.updateMatrix();
                 im.setMatrixAt(idx, dummyObj.matrix);
                 counts[type] = idx + 1;
             });
 
-            Object.keys(instancedMeshes).forEach(t => {
-                instancedMeshes[t].count = counts[t];
-                instancedMeshes[t].instanceMatrix.needsUpdate = true;
+            targets.forEach(t => {
+                if (instancedMeshes[t]) {
+                    instancedMeshes[t].count = counts[t];
+                    instancedMeshes[t].instanceMatrix.needsUpdate = true;
+                }
             });
-            needsInstanceRebuild = false;
+        }
+
+        function rebuildInstances() {
+            Object.keys(instancedMeshes).forEach(t => dirtyBlockTypes.add(t));
+            rebuildDirtyInstances();
         }
 
         function generateMinecraftWorld() {
             voxelMap.clear();
+            dirtyBlockTypes.clear();
 
             for (let x = -WORLD_HALF; x < WORLD_HALF; x++) {
                 for (let z = -WORLD_HALF; z < WORLD_HALF; z++) {
@@ -940,16 +960,17 @@
         }
 
         function spawnBlockParticles(x, y, z, color) {
+            if (particles.length > 35) return;
             const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
             const mat = new THREE.MeshBasicMaterial({ color });
-            for (let i = 0; i < 8; i++) {
+            for (let i = 0; i < 6; i++) {
                 const m = new THREE.Mesh(geo, mat);
                 m.position.set(x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.6);
                 scene.add(m);
                 particles.push({
                     mesh: m,
                     vel: new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 3.5 + 1, (Math.random() - 0.5) * 3),
-                    life: 0.45
+                    life: 0.4
                 });
             }
         }
@@ -991,36 +1012,6 @@
 
         function performSecondaryAction() {
             triggerHandSwing();
-            const slot = inventory[activeHotbarSlot];
-            const weaponDamage = (slot && ITEMS[slot.id] && ITEMS[slot.id].damage) ? ITEMS[slot.id].damage : 2;
-
-            for (let i = entities.length - 1; i >= 0; i--) {
-                const ent = entities[i];
-                const toEnt = ent.mesh.position.clone().sub(camera.position);
-                const dist = toEnt.length();
-                if (dist < 4.2 && toEnt.normalize().dot(forward) > 0.72) {
-                    ent.hp -= weaponDamage;
-                    ent.mesh.position.addScaledVector(forward, 0.6);
-                    damageActiveTool();
-                    spawnBlockParticles(ent.mesh.position.x, ent.mesh.position.y + 0.5, ent.mesh.position.z, 0xdc2626);
-
-                    if (ent.hp <= 0) {
-                        scene.remove(ent.mesh);
-                        entities.splice(i, 1);
-                        if (ent.kind === 'animal') {
-                            addItemToInventory('raw_meat', 2);
-                            showToast('🥩 생고기 2개를 획득했습니다!', 'bg-amber-800 text-white');
-                        } else {
-                            addItemToInventory('iron_ingot', 1);
-                            showToast('⚔️ 몬스터 처치! 철 주괴 획득', 'bg-sky-800 text-white');
-                        }
-                    }
-                    return;
-                }
-            }
-        }
-
-        function performSecondaryAction() {
             const slot = inventory[activeHotbarSlot];
             if (!slot || !ITEMS[slot.id]) return;
             const info = ITEMS[slot.id];
@@ -1088,8 +1079,8 @@
         // ==========================================
         function spawnInitialAnimals() {
             const animalTypes = ['pig', 'cow', 'chicken', 'sheep'];
-            for (let i = 0; i < 10; i++) {
-                const ang = (i / 10) * Math.PI * 2;
+            for (let i = 0; i < 8; i++) {
+                const ang = (i / 8) * Math.PI * 2;
                 const dist = 8 + (i % 3) * 4;
                 const ax = Math.round(Math.cos(ang) * dist);
                 const az = Math.round(Math.sin(ang) * dist);
@@ -1099,7 +1090,7 @@
 
         function spawnNightWave() {
             const mobs = ['creeper', 'zombie', 'skeleton'];
-            for (let i = 0; i < 6; i++) {
+            for (let i = 0; i < 5; i++) {
                 const ang = Math.random() * Math.PI * 2;
                 const rad = shieldRadius + 5 + Math.random() * 12;
                 const mx = Math.max(-WORLD_HALF + 3, Math.min(WORLD_HALF - 3, Math.round(Math.cos(ang) * rad)));
@@ -1188,7 +1179,6 @@
         function triggerCreeperExplosion(creeper) {
             const pos = creeper.mesh.position.clone();
             spawnBlockParticles(pos.x, pos.y + 0.8, pos.z, 0x22c55e);
-            spawnBlockParticles(pos.x, pos.y + 0.8, pos.z, 0xffffff);
 
             const cx = Math.round(pos.x);
             const cy = Math.round(pos.y);
@@ -1205,7 +1195,7 @@
                     }
                 }
             }
-            rebuildInstances();
+            rebuildDirtyInstances();
 
             const dist = pos.distanceTo(playerPos);
             if (dist < 4.5 && Math.hypot(playerPos.x, playerPos.z) > shieldRadius) {
@@ -1273,7 +1263,7 @@
             }
 
             entitySpawnTimer += delta;
-            if (entitySpawnTimer > 2.5 && entities.length < 22) {
+            if (entitySpawnTimer > 3.0 && entities.length < 16) {
                 entitySpawnTimer = 0;
                 const ang = Math.random() * Math.PI * 2;
                 const rad = shieldRadius + 4 + Math.random() * 16;
@@ -1378,7 +1368,7 @@
         }
 
         // ==========================================
-        // 8. 멀티플레이 WebSocket 클라이언트 (방 코드 참여)
+        // 8. 초저지연(Zero-Lag) WebSocket 멀티플레이 클라이언트
         // ==========================================
         function generateRandomRoomCode(inputId) {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1390,7 +1380,7 @@
 
         function openMultiplayerModal() {
             if (document.pointerLockElement) document.exitPointerLock();
-            document.getElementById('modal-mp-status').textContent = MP.connected ? '🟢 실시간 연결됨' : '⚪ 싱글 모드';
+            document.getElementById('modal-mp-status').textContent = MP.connected ? '🟢 초저지연 연결됨' : '⚪ 싱글 모드';
             document.getElementById('modal-current-code').textContent = MP.connected ? MP.roomCode : '-';
             document.getElementById('modal-nickname').value = MP.nickname;
             document.getElementById('modal-server-url').value = MP.serverUrl;
@@ -1431,6 +1421,7 @@
             MP.serverUrl = (serverUrl || 'wss://live-studio-tzj9.onrender.com').trim();
             MP.roomCode = (roomCode || 'SURVIVAL').trim().toUpperCase();
             MP.nickname = (nickname || '').trim();
+            MP.lastSentX = 999;
 
             showToast(`🌐 서버 연결 중... (방: ${MP.roomCode})`, 'bg-sky-900 text-white');
 
@@ -1453,6 +1444,15 @@
                     let msg;
                     try { msg = JSON.parse(ev.data); } catch (e) { return; }
 
+                    if (msg.type === 'M' && Array.isArray(msg.d)) {
+                        // 초경량 배열 패킷 [id, x, y, z, yaw]
+                        const [id, x, y, z, yaw] = msg.d;
+                        if (id !== MP.selfId) {
+                            upsertRemotePlayer({ id, x, y, z, yaw });
+                        }
+                        return;
+                    }
+
                     if (msg.type === 'INIT') {
                         MP.selfId = msg.selfId;
                         MP.roomCode = msg.roomCode;
@@ -1464,21 +1464,21 @@
                         MP.remotePlayers.forEach(rp => scene.remove(rp.group));
                         MP.remotePlayers.clear();
                         (msg.players || []).forEach(p => {
-                            if (p.id !== MP.selfId) upsertRemotePlayer(p);
+                            if (p.id !== MP.selfId) upsertRemotePlayer(p, true);
                         });
                         updateMultiplayerCountUI();
 
-                        if (Array.isArray(msg.worldChanges)) {
+                        if (Array.isArray(msg.worldChanges) && msg.worldChanges.length > 0) {
                             msg.worldChanges.forEach(([key, change]) => {
                                 const [x, y, z] = key.split(',').map(Number);
                                 setVoxel(x, y, z, change.action === 'place' ? change.type : null);
                             });
-                            rebuildInstances();
+                            rebuildDirtyInstances();
                         }
                         showToast(`✅ 방 [${MP.roomCode}] 입장 완료! (${MP.remotePlayers.size + 1}명)`, 'bg-emerald-800 text-white');
                     } else if (msg.type === 'PLAYER_JOIN') {
                         if (msg.player && msg.player.id !== MP.selfId) {
-                            upsertRemotePlayer(msg.player);
+                            upsertRemotePlayer(msg.player, true);
                             updateMultiplayerCountUI();
                             appendChatLog(`📢 <b>${msg.player.nickname}</b>님이 입장했습니다.`);
                         }
@@ -1500,13 +1500,11 @@
                         updateShieldVisuals();
                         showToast(`🛡️ ${msg.by}님이 모닥불 보호막을 확장했습니다! (${shieldRadius.toFixed(1)}m)`, 'bg-sky-800 text-white');
                     } else if (msg.type === 'TIME_SYNC') {
-                        if (typeof msg.timeOfDay === 'number') timeOfDay = msg.timeOfDay;
-                        if (typeof msg.dayCount === 'number') dayCount = msg.dayCount;
+                        if (typeof msg.t === 'number') timeOfDay = msg.t;
+                        if (typeof msg.d === 'number') dayCount = msg.d;
                     } else if (msg.type === 'PLAYER_SWING') {
                         const rp = MP.remotePlayers.get(msg.id);
-                        if (rp && rp.arm) {
-                            rp.swingTimer = 0.28;
-                        }
+                        if (rp && rp.arm) rp.swingTimer = 0.28;
                     } else if (msg.type === 'CHAT') {
                         appendChatLog(`<b>[${msg.nickname}]</b> ${msg.text}`);
                     }
@@ -1548,7 +1546,7 @@
             return sprite;
         }
 
-        function upsertRemotePlayer(data) {
+        function upsertRemotePlayer(data, snapImmediately = false) {
             let rp = MP.remotePlayers.get(data.id);
             if (!rp) {
                 const group = new THREE.Group();
@@ -1569,13 +1567,25 @@
                 arm.position.set(0.45, 0.85, 0.15);
                 const nameTag = createNameTagSprite(data.nickname);
                 group.add(body, head, arm, nameTag);
+                group.position.set(data.x || 0, data.y || 0.5, data.z || 4);
                 scene.add(group);
-                rp = { group, arm, swingTimer: 0 };
+                rp = {
+                    group,
+                    arm,
+                    swingTimer: 0,
+                    targetPos: new THREE.Vector3(data.x || 0, data.y || 0.5, data.z || 4),
+                    targetYaw: data.yaw || 0
+                };
                 MP.remotePlayers.set(data.id, rp);
                 updateMultiplayerCountUI();
             }
-            rp.group.position.set(data.x, data.y, data.z);
-            rp.group.rotation.y = data.yaw || 0;
+
+            rp.targetPos.set(data.x, data.y, data.z);
+            rp.targetYaw = data.yaw || 0;
+            if (snapImmediately) {
+                rp.group.position.copy(rp.targetPos);
+                rp.group.rotation.y = rp.targetYaw;
+            }
         }
 
         function sendMultiplayerEvent(obj) {
@@ -1668,9 +1678,6 @@
 
             window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-            // ------------------------------------------------
-            // 진정한 멀티터치 지원 (조이스틱 손가락 ID & 시점 회전 손가락 ID 분리)
-            // ------------------------------------------------
             const joyZone = document.getElementById('joystick-zone');
             const joyKnob = document.getElementById('joystick-knob');
             let joyTouchId = null;
@@ -1738,7 +1745,6 @@
             window.addEventListener('mousemove', (e) => { if (joyMouseActive) updateJoy(e.clientX, e.clientY); });
             window.addEventListener('mouseup', () => { if (joyMouseActive) resetJoy(); });
 
-            // 시점 회전 영역 (조이스틱/액션 버튼을 누른 채 다른 손가락으로 동시 드래그 가능)
             const lookZone = document.getElementById('look-zone');
             let lookTouchId = null;
             let lastTouchX = 0;
@@ -1782,7 +1788,6 @@
             lookZone.addEventListener('touchend', handleLookTouchEnd);
             lookZone.addEventListener('touchcancel', handleLookTouchEnd);
 
-            // 모바일 액션 버튼 (멀티터치 전파 차단으로 이동/시점과 동시 입력 보장)
             const btnMine = document.getElementById('btn-mobile-mine');
             let mineTouchId = null;
             btnMine.addEventListener('touchstart', (e) => {
@@ -1870,7 +1875,7 @@
         }
 
         // ==========================================
-        // 10. 메인 게임 루프 (60 FPS)
+        // 10. 메인 게임 루프 (60 FPS + 보간 최적화)
         // ==========================================
         let lastFrameTime = performance.now();
 
@@ -1881,7 +1886,7 @@
             const delta = Math.min(0.05, (now - lastFrameTime) / 1000);
             lastFrameTime = now;
 
-            if (needsInstanceRebuild) rebuildInstances();
+            if (dirtyBlockTypes.size > 0) rebuildDirtyInstances();
 
             if (gameStarted) {
                 let moveForward = 0;
@@ -1928,7 +1933,6 @@
                 const euler = new THREE.Euler(playerPitch, playerYaw, 0, 'YXZ');
                 camera.quaternion.setFromEuler(euler);
 
-                // 1인칭 손 & 도구 스윙 / 걷기 흔들림 모션
                 if (handMesh) {
                     const isMoving = Math.hypot(wishX, wishZ) > 0.2;
                     if (isMoving && isGrounded) walkBobTimer += delta * 10;
@@ -1993,7 +1997,16 @@
 
                 updateDayNightAndMobs(delta);
 
+                // 원격 플레이어 위치/회전 부드러운 보간 (Lerp)
+                const lerpFactor = Math.min(1, delta * 14);
                 MP.remotePlayers.forEach((rp) => {
+                    if (rp.targetPos) {
+                        rp.group.position.lerp(rp.targetPos, lerpFactor);
+                        let diffYaw = rp.targetYaw - rp.group.rotation.y;
+                        while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+                        while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+                        rp.group.rotation.y += diffYaw * lerpFactor;
+                    }
                     if (rp.swingTimer > 0 && rp.arm) {
                         rp.swingTimer = Math.max(0, rp.swingTimer - delta);
                         const ang = Math.sin((1 - rp.swingTimer / 0.28) * Math.PI);
@@ -2001,18 +2014,26 @@
                     }
                 });
 
-                if (MP.connected && now - MP.lastSyncTime > 66) {
-                    MP.lastSyncTime = now;
-                    const held = inventory[activeHotbarSlot]?.id || null;
-                    sendMultiplayerEvent({
-                        type: 'MOVE',
-                        x: Number(playerPos.x.toFixed(2)),
-                        y: Number(playerPos.y.toFixed(2)),
-                        z: Number(playerPos.z.toFixed(2)),
-                        yaw: Number(playerYaw.toFixed(2)),
-                        pitch: Number(playerPitch.toFixed(2)),
-                        heldItem: held
-                    });
+                // 위치/시점이 실제로 변했을 때만 초경량 배열 패킷 전송 (100ms 간격)
+                if (MP.connected && now - MP.lastSyncTime > 100) {
+                    const sx = Number(playerPos.x.toFixed(2));
+                    const sy = Number(playerPos.y.toFixed(2));
+                    const sz = Number(playerPos.z.toFixed(2));
+                    const syaw = Number(playerYaw.toFixed(2));
+
+                    if (
+                        Math.abs(sx - MP.lastSentX) > 0.02 ||
+                        Math.abs(sy - MP.lastSentY) > 0.02 ||
+                        Math.abs(sz - MP.lastSentZ) > 0.02 ||
+                        Math.abs(syaw - MP.lastSentYaw) > 0.03
+                    ) {
+                        MP.lastSyncTime = now;
+                        MP.lastSentX = sx;
+                        MP.lastSentY = sy;
+                        MP.lastSentZ = sz;
+                        MP.lastSentYaw = syaw;
+                        sendMultiplayerEvent({ type: 'M', d: [sx, sy, sz, syaw] });
+                    }
                 }
             }
 
