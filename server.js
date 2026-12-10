@@ -1,5 +1,6 @@
 /**
  * 마크 생존자 3D - 초경량 저지연(Zero-Lag) HTTP + WebSocket 멀티플레이 서버 (server.js)
+ * 레이드(습격) 동기화, 시간/명령어 방송, 무압축 초고속 패킷 지원
  */
 
 const http = require('http');
@@ -67,7 +68,8 @@ function getOrCreateRoom(rawCode) {
             worldChanges: new Map(),
             shieldRadius: 6.0,
             timeOfDay: 0.22,
-            dayCount: 1
+            dayCount: 1,
+            raidActive: false
         });
     }
     return rooms.get(code);
@@ -171,7 +173,8 @@ wss.on('connection', (ws) => {
                 worldChanges: Array.from(room.worldChanges.entries()),
                 shieldRadius: room.shieldRadius,
                 timeOfDay: room.timeOfDay,
-                dayCount: room.dayCount || 1
+                dayCount: room.dayCount || 1,
+                raidActive: room.raidActive
             }));
 
             broadcastToRoom(room, { type: 'PLAYER_JOIN', player: playerObj }, ws);
@@ -196,7 +199,6 @@ wss.on('connection', (ws) => {
                 p.z = Number.isFinite(nz) ? nz : p.z;
                 p.yaw = Number.isFinite(nyaw) ? nyaw : p.yaw;
 
-                // 배열 패킷으로 초경량 브로드캐스트
                 broadcastToRoom(room, {
                     type: 'M',
                     d: [playerId, p.x, p.y, p.z, p.yaw]
@@ -238,6 +240,26 @@ wss.on('connection', (ws) => {
                     shieldRadius: room.shieldRadius,
                     by: p.nickname
                 });
+                break;
+
+            case 'RAID_STATE':
+                room.raidActive = Boolean(msg.active);
+                broadcastToRoom(room, {
+                    type: 'RAID_STATE',
+                    active: room.raidActive,
+                    by: p.nickname
+                }, ws);
+                break;
+
+            case 'SET_TIME':
+                if (typeof msg.t === 'number') {
+                    room.timeOfDay = msg.t % 1.0;
+                    broadcastToRoom(room, {
+                        type: 'TIME_SYNC',
+                        t: room.timeOfDay,
+                        d: room.dayCount
+                    });
+                }
                 break;
 
             case 'SWING':
