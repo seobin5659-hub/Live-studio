@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>마크 생존자 3D - Minecraft Style Survival</title>
+    <title>마크 생존자 3D - Minecraft Survival & Raid</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <style>
@@ -46,13 +46,13 @@
             box-shadow: inset 2px 2px 0px #4b4b4b, inset -2px -2px 0px #ababab;
         }
         .hotbar-slot {
-            background: rgba(30, 30, 30, 0.78);
+            background: rgba(30, 30, 30, 0.8);
             border: 2px solid #555;
             box-shadow: inset 2px 2px 0px rgba(0,0,0,0.6);
         }
         .hotbar-slot.active {
             border: 3px solid #ffffff;
-            background: rgba(90, 90, 90, 0.9);
+            background: rgba(95, 95, 95, 0.92);
             transform: scale(1.06);
         }
         .inv-slot {
@@ -67,7 +67,7 @@
         .text-shadow-mc {
             text-shadow: 2px 2px 0px rgba(0,0,0,0.85);
         }
-        input {
+        input, select {
             user-select: text !important;
             -webkit-user-select: text !important;
         }
@@ -90,29 +90,50 @@
     <!-- 상단 상태 HUD -->
     <div id="hud-top" class="hidden fixed top-2 left-2 right-2 z-30 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         <div class="flex flex-col gap-1.5 pointer-events-auto">
-            <div class="flex items-center gap-2 bg-black/65 px-2.5 py-1.5 rounded border border-white/20 text-white text-xs font-bold">
-                <span>❤️ <span id="hp-text">20</span>/20</span>
+            <div class="flex flex-wrap items-center gap-1.5 bg-black/70 px-2.5 py-1.5 rounded border border-white/25 text-white text-xs font-bold">
+                <span id="hp-wrap">❤️ <span id="hp-text">20</span>/20</span>
                 <span class="text-white/40">|</span>
                 <span id="time-badge" class="text-amber-300">☀️ 낮 1일차</span>
                 <span class="text-white/40">|</span>
-                <span class="text-cyan-300">🛡️ 반경 <span id="shield-text">6.0</span>m</span>
+                <span class="text-cyan-300">🛡️ <span id="shield-text">6.0</span>m</span>
+                <span class="text-white/40">|</span>
+                <span id="mode-badge" class="text-emerald-300">서바이벌</span>
+                <span class="text-white/40">|</span>
+                <span id="diff-badge" class="text-orange-300">보통</span>
             </div>
-            <div class="flex items-center gap-1.5">
-                <button onclick="feedCampfire()" class="mc-btn px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1">
-                    🔥 장작 넣기 (+0.5m)
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button onclick="feedCampfire()" class="mc-btn px-2 py-1 text-[11px] font-bold rounded flex items-center gap-1">
+                    🔥 장작 (+0.5m)
                 </button>
-                <span id="shield-status" class="px-2 py-1 rounded text-[11px] font-bold bg-emerald-900/80 text-emerald-200 border border-emerald-500/40">
-                    안전 구역 내부
+                <span id="shield-status" class="px-2 py-1 rounded text-[11px] font-bold bg-emerald-900/85 text-emerald-200 border border-emerald-500/40">
+                    🛡️ 안전 구역 내부
                 </span>
+                <button onclick="triggerRaidEvent(true)" class="mc-btn px-2 py-1 text-[11px] font-bold rounded bg-red-800">
+                    📯 습격 시작
+                </button>
+            </div>
+
+            <!-- 상단 배치 채팅 & 명령어 창 (/help, /gamemode, /raid 등) -->
+            <div id="chat-container" class="w-72 max-w-[82vw] mt-0.5">
+                <div id="chat-log" class="bg-black/55 text-white text-[11px] p-1.5 rounded-t max-h-24 overflow-y-auto space-y-0.5 border border-white/20">
+                    <div class="text-amber-300">💡 <b>/help</b> 입력 시 명령어 목록을 볼 수 있습니다!</div>
+                </div>
+                <form onsubmit="sendChatMessage(event)" class="flex">
+                    <input id="chat-input" type="text" maxlength="100" placeholder="채팅 또는 /명령어 입력..." class="flex-1 bg-black/80 text-white text-xs px-2 py-1 border border-white/30 rounded-bl focus:outline-none">
+                    <button type="submit" class="mc-btn px-2.5 py-1 text-xs font-bold rounded-br">전송</button>
+                </form>
             </div>
         </div>
 
-        <div class="flex items-center gap-1.5 pointer-events-auto">
+        <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
             <button id="hud-mp-btn" onclick="openMultiplayerModal()" class="mc-btn px-2.5 py-1.5 text-xs font-bold rounded flex items-center gap-1 bg-sky-800">
                 🌐 <span id="hud-mp-label">싱글 모드</span>
             </button>
-            <button onclick="toggleInventoryModal()" class="mc-btn px-2.5 py-1.5 text-xs font-bold rounded">
-                🎒 가방/제작 (E)
+            <button onclick="toggleCreativeCatalog()" id="btn-creative-box" class="hidden mc-btn px-2.5 py-1.5 text-xs font-bold rounded bg-purple-800">
+                ✨ 크리에이티브 창고
+            </button>
+            <button onclick="openCraftingModal(false)" class="mc-btn px-2.5 py-1.5 text-xs font-bold rounded">
+                🎒 가방/조합 (E)
             </button>
             <button onclick="toggleMobileControls()" class="mc-btn px-2.5 py-1.5 text-xs font-bold rounded">
                 🕹️ 패드
@@ -120,22 +141,21 @@
         </div>
     </div>
 
-    <!-- 알림 토스트 -->
-    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-1"></div>
-
-    <!-- 실시간 멀티 채팅창 -->
-    <div id="chat-container" class="hidden fixed bottom-24 left-2 z-30 w-64 max-w-[70vw] pointer-events-auto">
-        <div id="chat-log" class="bg-black/55 text-white text-[11px] p-2 rounded-t max-h-28 overflow-y-auto space-y-0.5 border border-white/15"></div>
-        <form onsubmit="sendChatMessage(event)" class="flex">
-            <input id="chat-input" type="text" maxlength="100" placeholder="채팅 입력 (Enter)..." class="flex-1 bg-black/80 text-white text-xs px-2 py-1 border border-white/25 rounded-bl focus:outline-none">
-            <button type="submit" class="mc-btn px-2.5 py-1 text-xs font-bold rounded-br">전송</button>
-        </form>
+    <!-- 습격(레이드) 상단 보스바 -->
+    <div id="raid-bar" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-30 w-72 max-w-[85vw] bg-black/80 border-2 border-red-500 rounded p-1.5 text-center shadow-lg pointer-events-none">
+        <div class="text-xs font-black text-red-400">📯 습격(레이드) 진행 중! 남은 적: <span id="raid-remain">0</span>마리</div>
+        <div class="w-full h-2 bg-gray-800 rounded mt-1 overflow-hidden">
+            <div id="raid-bar-fill" class="h-full bg-red-600 w-full transition-all"></div>
+        </div>
     </div>
+
+    <!-- 알림 토스트 -->
+    <div id="toast-box" class="fixed top-28 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-1"></div>
 
     <!-- 하단 핫바 (9칸) -->
     <div id="hud-bottom" class="hidden fixed bottom-2 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1">
-        <div id="held-item-name" class="text-white text-xs font-bold text-shadow-mc bg-black/45 px-2.5 py-0.5 rounded">맨손</div>
-        <div id="hotbar-grid" class="flex items-center gap-1 bg-black/50 p-1 rounded border border-white/20"></div>
+        <div id="held-item-name" class="text-white text-xs font-bold text-shadow-mc bg-black/50 px-2.5 py-0.5 rounded">맨손</div>
+        <div id="hotbar-grid" class="flex items-center gap-1 bg-black/55 p-1 rounded border border-white/25"></div>
     </div>
 
     <!-- 모바일 멀티터치 컨트롤 -->
@@ -152,30 +172,55 @@
                     ⛏️ 캐기/공격
                 </button>
                 <button id="btn-mobile-place" class="w-14 h-14 rounded-full bg-emerald-600/85 border-2 border-white text-white font-black text-xs shadow-lg active:scale-95">
-                    🧱 설치/먹기
+                    🧱 설치/사용
                 </button>
             </div>
-            <button id="btn-mobile-jump" class="w-16 h-12 rounded-xl bg-sky-600/85 border-2 border-white text-white font-black text-xs shadow-lg active:scale-95">
-                ⬆️ 점프
-            </button>
+            <div class="flex gap-2">
+                <button id="btn-mobile-flydown" class="hidden w-14 h-12 rounded-xl bg-purple-600/85 border-2 border-white text-white font-black text-xs shadow-lg active:scale-95">
+                    ⬇️ 하강
+                </button>
+                <button id="btn-mobile-jump" class="w-16 h-12 rounded-xl bg-sky-600/85 border-2 border-white text-white font-black text-xs shadow-lg active:scale-95">
+                    ⬆️ 점프
+                </button>
+            </div>
         </div>
     </div>
 
     <!-- 시작 화면 모달 -->
-    <div id="start-screen" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-        <div class="mc-panel w-full max-w-md p-5 space-y-4">
-            <div class="text-center space-y-1">
+    <div id="start-screen" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+        <div class="mc-panel w-full max-w-md p-4 space-y-3 my-auto">
+            <div class="text-center space-y-0.5">
                 <h1 class="text-2xl font-black text-gray-900 tracking-tight">⛏️ 마크 생존자 3D</h1>
-                <p class="text-xs font-bold text-gray-700">모닥불 보호막을 키우고 밤의 크리퍼로부터 살아남으세요!</p>
+                <p class="text-xs font-bold text-gray-700">실제 3x3 조합법 · 레이드 습격 전투 · 크리에이티브 · 멀티플레이</p>
+            </div>
+
+            <!-- 게임 모드 & 난이도 선택 -->
+            <div class="grid grid-cols-2 gap-2 bg-white/60 p-2.5 border-2 border-black/30">
+                <div>
+                    <label class="block text-[11px] font-black text-gray-900 mb-1">🎮 게임 모드</label>
+                    <select id="start-gamemode" class="w-full px-2 py-1 text-xs font-black bg-white border-2 border-black text-gray-900">
+                        <option value="survival">⚔️ 서바이벌 (생존)</option>
+                        <option value="creative">✨ 크리에이티브 (비행/무제한)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-black text-gray-900 mb-1">💀 난이도 설정</label>
+                    <select id="start-difficulty" class="w-full px-2 py-1 text-xs font-black bg-white border-2 border-black text-gray-900">
+                        <option value="peaceful">🕊️ 평화로움</option>
+                        <option value="easy">🌱 쉬움</option>
+                        <option value="normal" selected>⚔️ 보통</option>
+                        <option value="hard">🔥 어려움</option>
+                    </select>
+                </div>
             </div>
 
             <div class="bg-black/10 p-3 border-2 border-black/30 space-y-2">
-                <div class="text-xs font-black text-gray-900">🎮 싱글 플레이 바로 시작</div>
+                <div class="text-xs font-black text-gray-900">🕹️ 싱글 플레이 바로 시작</div>
                 <div class="grid grid-cols-2 gap-2">
-                    <button onclick="startSingleGame('PC')" class="mc-btn py-2.5 text-xs font-black">
+                    <button onclick="startSingleGame('PC')" class="mc-btn py-2 text-xs font-black">
                         🖥️ PC 모드 시작
                     </button>
-                    <button onclick="startSingleGame('MOBILE')" class="mc-btn py-2.5 text-xs font-black bg-emerald-700">
+                    <button onclick="startSingleGame('MOBILE')" class="mc-btn py-2 text-xs font-black bg-emerald-700">
                         📱 모바일 터치 시작
                     </button>
                 </div>
@@ -192,7 +237,7 @@
                     <input id="mp-nickname" type="text" maxlength="12" placeholder="닉네임 (예: 스티브)" class="px-2 py-1.5 text-xs font-bold bg-white border-2 border-black text-gray-900 focus:outline-none">
                     <input id="mp-room-code" type="text" value="SURVIVAL" maxlength="10" placeholder="방 코드 입력" class="px-2 py-1.5 text-xs font-black uppercase bg-white border-2 border-black text-gray-900 focus:outline-none">
                 </div>
-                <input id="mp-server-url" type="text" value="wss://live-studio-tzj9.onrender.com" placeholder="서버 주소 (예: wss://live-studio-tzj9.onrender.com)" class="w-full px-2 py-1.5 text-xs font-bold bg-white border-2 border-black text-gray-900 focus:outline-none">
+                <input id="mp-server-url" type="text" value="wss://live-studio-tzj9.onrender.com" placeholder="서버 주소" class="w-full px-2 py-1 text-xs font-bold bg-white border-2 border-black text-gray-900 focus:outline-none">
                 <div class="grid grid-cols-2 gap-1.5">
                     <button onclick="startMultiplayerGame('PC')" class="mc-btn bg-sky-700 py-2 text-xs font-black">
                         🖥️ PC 멀티 참여
@@ -203,9 +248,9 @@
                 </div>
             </div>
 
-            <div class="text-[11px] text-gray-800 font-bold leading-relaxed bg-white/50 p-2 border border-black/20">
-                • <b>PC 조작:</b> WASD 이동 / Space 점프 / 화면 클릭 시 시점 잠금 / 좌클릭(홀드) 채굴·공격 / 우클릭 설치·섭취 / E 가방·제작<br>
-                • <b>모바일 멀티터치:</b> 왼손 이동 + 오른손 시점 회전 + 점프/채굴/설치 동시 조작 지원
+            <div class="text-[11px] text-gray-800 font-bold leading-relaxed bg-white/55 p-2 border border-black/20">
+                • <b>실제 마크 제작대:</b> 3x3 조합 격자에 재료를 올리거나 레시피 도감을 클릭해 자동 배치하세요!<br>
+                • <b>명령어 & 비행:</b> 채팅창에 <code>/gamemode c</code>, <code>/raid</code>, <code>/time day</code> 사용 가능! 크리에이티브에선 Space 더블클릭으로 비행!
             </div>
         </div>
     </div>
@@ -239,92 +284,234 @@
         </div>
     </div>
 
-    <!-- 27칸 확장 인벤토리 & 제작대 모달 -->
-    <div id="inventory-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
-        <div class="mc-panel w-full max-w-2xl p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+    <!-- 진짜 마크 3x3 제작대 & 27칸 인벤토리 모달 -->
+    <div id="inventory-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2">
+        <div class="mc-panel w-full max-w-3xl p-4 space-y-3 max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b-2 border-black/30 pb-2">
-                <h2 class="text-base font-black text-gray-900">🎒 보관함 (27칸) & 제작대</h2>
-                <button onclick="toggleInventoryModal()" class="mc-btn px-3 py-1 text-xs font-black">닫기 (E)</button>
+                <h2 id="inv-modal-title" class="text-base font-black text-gray-900">🔨 제작대 (3x3 실제 마크 조합법) & 가방</h2>
+                <button onclick="closeInventoryModal()" class="mc-btn px-3 py-1 text-xs font-black">닫기 (E)</button>
             </div>
 
-            <div class="grid md:grid-cols-2 gap-4">
-                <div class="space-y-2">
-                    <div class="text-xs font-black text-gray-900">🔨 아이템 제작 (클릭하여 제작)</div>
-                    <div id="crafting-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
+            <div class="grid md:grid-cols-12 gap-3">
+                <!-- 왼쪽: 실제 마크 3x3 조합 그리드 + 레시피 도감 -->
+                <div class="md:col-span-6 space-y-2 bg-black/10 p-2.5 border-2 border-black/25">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-gray-900">⚒️ 3x3 조합 격자 (클릭해 배치/회수)</span>
+                        <button onclick="clearCraftGridToInventory()" class="mc-btn px-2 py-0.5 text-[10px] font-black">↩️ 재료 회수</button>
+                    </div>
+
+                    <div class="flex items-center justify-center gap-3 py-1">
+                        <div id="craft-grid-3x3" class="grid grid-cols-3 gap-1"></div>
+                        <div class="text-xl font-black text-gray-800">➡️</div>
+                        <button id="craft-result-slot" onclick="takeCraftResult()" class="inv-slot w-14 h-14 rounded relative flex items-center justify-center text-2xl border-2 border-amber-600">
+                        </button>
+                    </div>
+                    <div id="craft-result-label" class="text-center text-[11px] font-black text-gray-800">조합 격자에 재료를 놓거나 아래 도감을 클릭하세요</div>
+
+                    <div class="text-xs font-black text-gray-900 pt-1 border-t border-black/20">📖 실제 마크 조합법 도감 (클릭 시 자동 배치)</div>
+                    <div id="crafting-list" class="space-y-1 max-h-44 overflow-y-auto pr-1"></div>
                 </div>
 
-                <div class="space-y-2">
-                    <div class="text-xs font-black text-gray-900">📦 보관함 (슬롯 2개 클릭 시 위치 교환)</div>
+                <!-- 오른쪽: 가방 & 핫바 -->
+                <div class="md:col-span-6 space-y-2">
+                    <div class="text-xs font-black text-gray-900">📦 보관함 (클릭 후 조합칸 또는 다른 슬롯 클릭)</div>
                     <div id="inv-storage-grid" class="grid grid-cols-9 gap-1"></div>
                     <div class="text-xs font-black text-gray-900 pt-1">⚡ 핫바 (1~9번 슬롯)</div>
                     <div id="inv-hotbar-grid" class="grid grid-cols-9 gap-1"></div>
+                    <div class="text-[11px] font-bold text-gray-700 bg-white/60 p-1.5 border border-black/20">
+                        💡 팁: 가방에서 재료를 클릭한 뒤 왼쪽 <b>3x3 조합 칸</b>을 클릭하면 1개씩 올라갑니다!
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- 크리에이티브 무제한 아이템 창고 모달 -->
+    <div id="creative-modal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+        <div class="mc-panel w-full max-w-lg p-4 space-y-3 max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b-2 border-black/30 pb-2">
+                <h2 class="text-base font-black text-purple-950">✨ 크리에이티브 아이템 창고 (클릭 시 64개 획득)</h2>
+                <button onclick="toggleCreativeCatalog()" class="mc-btn px-3 py-1 text-xs font-black">닫기</button>
+            </div>
+            <div id="creative-items-grid" class="grid grid-cols-4 sm:grid-cols-5 gap-1.5"></div>
+        </div>
+    </div>
+
     <script>
         // ==========================================
-        // 1. 블록 / 아이템 / 제작 레시피 데이터 정의
+        // 1. 확장된 블록 / 아이템 / 실제 마크 3x3 조합법 데이터
         // ==========================================
         const BLOCK_PROPS = {
-            grass:    { color: 0x4ade80, hardness: 0.65, drop: 'dirt',     preferred: 'shovel' },
-            dirt:     { color: 0x854d0e, hardness: 0.60, drop: 'dirt',     preferred: 'shovel' },
-            stone:    { color: 0x78716c, hardness: 1.50, drop: 'stone',    preferred: 'pickaxe' },
-            wood:     { color: 0x713f12, hardness: 1.00, drop: 'wood',     preferred: 'axe' },
-            leaves:   { color: 0x16a34a, hardness: 0.30, drop: null,       preferred: 'axe' },
-            planks:   { color: 0xd97706, hardness: 0.85, drop: 'planks',   preferred: 'axe' },
-            sand:     { color: 0xfde047, hardness: 0.55, drop: 'sand',     preferred: 'shovel' },
-            snow:     { color: 0xf8fafc, hardness: 0.50, drop: 'snow',     preferred: 'shovel' },
-            water:    { color: 0x0284c7, hardness: 999,  drop: null,       preferred: null },
-            iron_ore: { color: 0xd6a87c, hardness: 2.20, drop: 'iron_ore', preferred: 'pickaxe' },
-            torch:    { color: 0xfbbf24, hardness: 0.15, drop: 'torch',    preferred: null }
+            grass:          { color: 0x4ade80, hardness: 0.65, drop: 'dirt',           preferred: 'shovel' },
+            dirt:           { color: 0x854d0e, hardness: 0.60, drop: 'dirt',           preferred: 'shovel' },
+            stone:          { color: 0x78716c, hardness: 1.45, drop: 'cobblestone',    preferred: 'pickaxe' },
+            cobblestone:    { color: 0x57534e, hardness: 1.45, drop: 'cobblestone',    preferred: 'pickaxe' },
+            wood:           { color: 0x713f12, hardness: 0.95, drop: 'wood',           preferred: 'axe' },
+            leaves:         { color: 0x16a34a, hardness: 0.25, drop: 'apple',          dropChance: 0.25, preferred: 'axe' },
+            planks:         { color: 0xd97706, hardness: 0.80, drop: 'planks',         preferred: 'axe' },
+            crafting_table: { color: 0xb45309, hardness: 0.90, drop: 'crafting_table', preferred: 'axe', interactable: true },
+            furnace:        { color: 0x44403c, hardness: 1.40, drop: 'furnace',        preferred: 'pickaxe', interactable: true },
+            sand:           { color: 0xfde047, hardness: 0.55, drop: 'sand',           preferred: 'shovel' },
+            snow:           { color: 0xf8fafc, hardness: 0.50, drop: 'snow',           preferred: 'shovel' },
+            water:          { color: 0x0284c7, hardness: 999,  drop: null,             preferred: null },
+            coal_ore:       { color: 0x1f2937, hardness: 1.75, drop: 'coal',           preferred: 'pickaxe' },
+            iron_ore:       { color: 0xd6a87c, hardness: 2.10, drop: 'iron_ore',       preferred: 'pickaxe' },
+            diamond_ore:    { color: 0x22d3ee, hardness: 2.60, drop: 'diamond',        preferred: 'pickaxe' },
+            torch:          { color: 0xfbbf24, hardness: 0.15, drop: 'torch',          preferred: null },
+            tnt:            { color: 0xef4444, hardness: 0.20, drop: 'tnt',            preferred: null, interactable: true }
         };
 
         const ITEMS = {
-            wood_axe:     { name: '나무 도끼',   icon: '🪓', type: 'tool', toolKind: 'axe',     speed: 2.4, damage: 3, maxDurability: 45 },
-            wood_pickaxe: { name: '나무 곡괭이', icon: '⛏️', type: 'tool', toolKind: 'pickaxe', speed: 2.4, damage: 2, maxDurability: 45 },
-            wood_sword:   { name: '나무 검',     icon: '🗡️', type: 'tool', toolKind: 'sword',   speed: 1.3, damage: 5, maxDurability: 50 },
-            stone_axe:    { name: '돌 도끼',     icon: '🪓', type: 'tool', toolKind: 'axe',     speed: 3.8, damage: 4, maxDurability: 90 },
-            stone_pickaxe:{ name: '돌 곡괭이',   icon: '⛏️', type: 'tool', toolKind: 'pickaxe', speed: 3.8, damage: 3, maxDurability: 90 },
-            stone_sword:  { name: '돌 검',       icon: '⚔️', type: 'tool', toolKind: 'sword',   speed: 1.5, damage: 7, maxDurability: 100 },
-            iron_sword:   { name: '철 검',       icon: '🗡️', type: 'tool', toolKind: 'sword',   speed: 1.8, damage: 10, maxDurability: 180 },
-            wood:         { name: '참나무 원목', icon: '🪵', type: 'block', blockType: 'wood',   stackable: true },
-            planks:       { name: '나무 판자',   icon: '🟫', type: 'block', blockType: 'planks', stackable: true },
-            dirt:         { name: '흙 블록',     icon: '🟧', type: 'block', blockType: 'dirt',   stackable: true },
-            stone:        { name: '조약돌',      icon: '🪨', type: 'block', blockType: 'stone',  stackable: true },
-            sand:         { name: '모래 블록',   icon: '🟨', type: 'block', blockType: 'sand',   stackable: true },
-            snow:         { name: '눈 블록',     icon: '⬜', type: 'block', blockType: 'snow',   stackable: true },
-            torch:        { name: '횃불',        icon: '🕯️', type: 'block', blockType: 'torch',  stackable: true },
-            iron_ore:     { name: '철 원석',     icon: '🪨', type: 'material', stackable: true },
-            iron_ingot:   { name: '철 주괴',     icon: '🪙', type: 'material', stackable: true },
-            raw_meat:     { name: '생고기',      icon: '🥩', type: 'food', heal: 3, stackable: true },
-            cooked_meat:  { name: '구운 고기',   icon: '🍖', type: 'food', heal: 7, stackable: true }
+            // 도구 및 무기 (나무 -> 돌 -> 철 -> 다이아몬드)
+            wood_axe:        { name: '나무 도끼',       icon: '🪓', type: 'tool', toolKind: 'axe',     speed: 2.4, damage: 3, maxDurability: 59 },
+            wood_pickaxe:    { name: '나무 곡괭이',     icon: '⛏️', type: 'tool', toolKind: 'pickaxe', speed: 2.4, damage: 2, maxDurability: 59 },
+            wood_sword:      { name: '나무 검',         icon: '🗡️', type: 'tool', toolKind: 'sword',   speed: 1.3, damage: 4, maxDurability: 59 },
+            stone_axe:       { name: '돌 도끼',         icon: '🪓', type: 'tool', toolKind: 'axe',     speed: 3.6, damage: 4, maxDurability: 131 },
+            stone_pickaxe:   { name: '돌 곡괭이',       icon: '⛏️', type: 'tool', toolKind: 'pickaxe', speed: 3.6, damage: 3, maxDurability: 131 },
+            stone_sword:     { name: '돌 검',           icon: '⚔️', type: 'tool', toolKind: 'sword',   speed: 1.5, damage: 6, maxDurability: 131 },
+            iron_axe:        { name: '철 도끼',         icon: '🪓', type: 'tool', toolKind: 'axe',     speed: 5.0, damage: 5, maxDurability: 250 },
+            iron_pickaxe:    { name: '철 곡괭이',       icon: '⛏️', type: 'tool', toolKind: 'pickaxe', speed: 5.0, damage: 4, maxDurability: 250 },
+            iron_sword:      { name: '철 검',           icon: '🗡️', type: 'tool', toolKind: 'sword',   speed: 1.8, damage: 8, maxDurability: 250 },
+            diamond_pickaxe: { name: '다이아몬드 곡괭이', icon: '💎', type: 'tool', toolKind: 'pickaxe', speed: 7.5, damage: 5, maxDurability: 500 },
+            diamond_sword:   { name: '다이아몬드 검',   icon: '🗡️', type: 'tool', toolKind: 'sword',   speed: 2.2, damage: 11, maxDurability: 500 },
+
+            // 블록
+            wood:            { name: '참나무 원목',     icon: '🪵', type: 'block', blockType: 'wood',           stackable: true },
+            planks:          { name: '참나무 판자',     icon: '🟫', type: 'block', blockType: 'planks',         stackable: true },
+            crafting_table:  { name: '제작대',          icon: '🔨', type: 'block', blockType: 'crafting_table', stackable: true },
+            furnace:         { name: '화로',            icon: '🔥', type: 'block', blockType: 'furnace',        stackable: true },
+            dirt:            { name: '흙 블록',         icon: '🟧', type: 'block', blockType: 'dirt',           stackable: true },
+            cobblestone:     { name: '조약돌',          icon: '🪨', type: 'block', blockType: 'cobblestone',    stackable: true },
+            sand:            { name: '모래',            icon: '🟨', type: 'block', blockType: 'sand',           stackable: true },
+            snow:            { name: '양털/눈 블록',    icon: '⬜', type: 'block', blockType: 'snow',           stackable: true },
+            torch:           { name: '횃불',            icon: '🕯️', type: 'block', blockType: 'torch',          stackable: true },
+            tnt:             { name: 'TNT 폭탄',        icon: '🧨', type: 'block', blockType: 'tnt',            stackable: true },
+
+            // 재료 & 몬스터 전리품
+            stick:           { name: '막대기',          icon: '🥢', type: 'material', stackable: true },
+            coal:            { name: '석탄',            icon: '⚫', type: 'material', stackable: true },
+            iron_ore:        { name: '철 원석',         icon: '🪨', type: 'material', stackable: true },
+            iron_ingot:      { name: '철 주괴',         icon: '🪙', type: 'material', stackable: true },
+            diamond:         { name: '다이아몬드',      icon: '💎', type: 'material', stackable: true },
+            emerald:         { name: '에메랄드 (레이드 보상)', icon: '💚', type: 'material', stackable: true },
+            gunpowder:       { name: '화약 (크리퍼)',   icon: '💣', type: 'material', stackable: true },
+            bone:            { name: '뼈 (스켈레톤)',   icon: '🦴', type: 'material', stackable: true },
+            rotten_flesh:    { name: '썩은 고기 (좀비)', icon: '🧟', type: 'food', heal: 1, stackable: true },
+
+            // 음식
+            apple:           { name: '사과',            icon: '🍎', type: 'food', heal: 4,  stackable: true },
+            golden_apple:    { name: '황금 사과',       icon: '🍏', type: 'food', heal: 12, stackable: true },
+            raw_meat:        { name: '생고기',          icon: '🥩', type: 'food', heal: 3,  stackable: true },
+            cooked_meat:     { name: '구운 스테이크',   icon: '🍖', type: 'food', heal: 8,  stackable: true }
         };
 
-        const RECIPES = [
-            { out: 'planks',        count: 4, req: { wood: 1 },              desc: '참나무 원목 1개' },
-            { out: 'torch',         count: 4, req: { wood: 1 },              desc: '참나무 원목 1개' },
-            { out: 'stone_pickaxe', count: 1, req: { planks: 2, stone: 3 },  desc: '나무 판자 2개 + 조약돌 3개' },
-            { out: 'stone_axe',     count: 1, req: { planks: 2, stone: 3 },  desc: '나무 판자 2개 + 조약돌 3개' },
-            { out: 'stone_sword',   count: 1, req: { planks: 1, stone: 2 },  desc: '나무 판자 1개 + 조약돌 2개' },
-            { out: 'iron_ingot',    count: 1, req: { iron_ore: 1, wood: 1 }, desc: '철 원석 1개 + 원목 1개' },
-            { out: 'iron_sword',    count: 1, req: { planks: 1, iron_ingot: 2 }, desc: '판자 1개 + 철 주괴 2개' },
-            { out: 'cooked_meat',   count: 1, req: { raw_meat: 1, wood: 1 }, desc: '생고기 1개 + 원목 1개' }
+        // 실제 마인크래프트 3x3 패턴 조합법 (grid: 9칸 배열)
+        const SHAPED_RECIPES = [
+            {
+                out: 'planks', count: 4, name: '참나무 판자 x4',
+                grid: ['wood', null, null, null, null, null, null, null, null]
+            },
+            {
+                out: 'stick', count: 4, name: '막대기 x4',
+                grid: ['planks', null, null, 'planks', null, null, null, null, null]
+            },
+            {
+                out: 'crafting_table', count: 1, name: '제작대',
+                grid: ['planks', 'planks', null, 'planks', 'planks', null, null, null, null]
+            },
+            {
+                out: 'torch', count: 4, name: '횃불 x4',
+                grid: ['coal', null, null, 'stick', null, null, null, null, null]
+            },
+            {
+                out: 'furnace', count: 1, name: '화로',
+                grid: ['cobblestone', 'cobblestone', 'cobblestone', 'cobblestone', null, 'cobblestone', 'cobblestone', 'cobblestone', 'cobblestone']
+            },
+            {
+                out: 'wood_pickaxe', count: 1, name: '나무 곡괭이',
+                grid: ['planks', 'planks', 'planks', null, 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'wood_axe', count: 1, name: '나무 도끼',
+                grid: ['planks', 'planks', null, 'planks', 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'wood_sword', count: 1, name: '나무 검',
+                grid: [null, 'planks', null, null, 'planks', null, null, 'stick', null]
+            },
+            {
+                out: 'stone_pickaxe', count: 1, name: '돌 곡괭이',
+                grid: ['cobblestone', 'cobblestone', 'cobblestone', null, 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'stone_axe', count: 1, name: '돌 도끼',
+                grid: ['cobblestone', 'cobblestone', null, 'cobblestone', 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'stone_sword', count: 1, name: '돌 검',
+                grid: [null, 'cobblestone', null, null, 'cobblestone', null, null, 'stick', null]
+            },
+            {
+                out: 'iron_ingot', count: 1, name: '철 주괴 제련',
+                grid: ['iron_ore', null, null, 'coal', null, null, null, null, null]
+            },
+            {
+                out: 'iron_pickaxe', count: 1, name: '철 곡괭이',
+                grid: ['iron_ingot', 'iron_ingot', 'iron_ingot', null, 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'iron_axe', count: 1, name: '철 도끼',
+                grid: ['iron_ingot', 'iron_ingot', null, 'iron_ingot', 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'iron_sword', count: 1, name: '철 검',
+                grid: [null, 'iron_ingot', null, null, 'iron_ingot', null, null, 'stick', null]
+            },
+            {
+                out: 'diamond_pickaxe', count: 1, name: '다이아몬드 곡괭이',
+                grid: ['diamond', 'diamond', 'diamond', null, 'stick', null, null, 'stick', null]
+            },
+            {
+                out: 'diamond_sword', count: 1, name: '다이아몬드 검',
+                grid: [null, 'diamond', null, null, 'diamond', null, null, 'stick', null]
+            },
+            {
+                out: 'cooked_meat', count: 1, name: '구운 스테이크',
+                grid: ['raw_meat', null, null, 'coal', null, null, null, null, null]
+            },
+            {
+                out: 'tnt', count: 1, name: 'TNT 폭탄',
+                grid: ['gunpowder', 'sand', 'gunpowder', 'sand', 'gunpowder', 'sand', 'gunpowder', 'sand', 'gunpowder']
+            },
+            {
+                out: 'golden_apple', count: 1, name: '황금 사과',
+                grid: ['iron_ingot', 'iron_ingot', 'iron_ingot', 'iron_ingot', 'apple', 'iron_ingot', 'iron_ingot', 'iron_ingot', 'iron_ingot']
+            }
         ];
 
         // ==========================================
-        // 2. 게임 상태 및 초경량 멀티플레이 상태
+        // 2. 게임 상태 (서바이벌/크리에이티브, 난이도, 레이드, 멀티)
         // ==========================================
         let gameStarted = false;
         let controlMode = 'PC';
+        let gameMode = 'survival'; // 'survival' | 'creative'
+        let difficulty = 'normal'; // 'peaceful' | 'easy' | 'normal' | 'hard'
+        let isFlying = false;
+        let lastSpacePressTime = 0;
+
         let playerHP = 20;
         const maxPlayerHP = 20;
         let shieldRadius = 6.0;
         let timeOfDay = 0.22;
         let dayCount = 1;
 
+        // 레이드(습격) 시스템 상태
+        let raidActive = false;
+        let raidTotalMobs = 0;
+        let nextAutoRaidDay = 2;
+
         const inventory = new Array(36).fill(null);
+        const craftGrid = new Array(9).fill(null);
         let activeHotbarSlot = 0;
         let selectedSwapSlot = null;
 
@@ -344,7 +531,7 @@
         };
 
         // ==========================================
-        // 3. Three.js 3D 엔진 & 부분 갱신 최적화 월드
+        // 3. Three.js 3D 엔진 & 부분 갱신 월드
         // ==========================================
         let scene, camera, renderer;
         let sunLight, ambientLight, sunMesh, moonMesh, shieldDomeMesh, campfireLight;
@@ -360,6 +547,7 @@
         let miningProgress = 0;
         let crackOverlayMesh = null;
         const particles = [];
+        const droppedItems = []; // 바닥 드롭 아이템 엔티티
 
         const playerPos = new THREE.Vector3(0, 0.5, 4);
         const playerVel = new THREE.Vector3(0, 0, 0);
@@ -372,60 +560,82 @@
         const entities = [];
         let entitySpawnTimer = 0;
 
+        // 1인칭 고퀄리티 팔 & 도구 모션
         let handGroup = null;
-        let handMesh = null;
+        let armMesh = null;
+        let heldPropMesh = null;
         let swingTimer = 0;
         let walkBobTimer = 0;
         let prevIsNight = false;
 
         function triggerHandSwing() {
-            swingTimer = 0.28;
+            swingTimer = 0.26;
             sendMultiplayerEvent({ type: 'SWING' });
         }
 
         function createFirstPersonHand() {
             handGroup = new THREE.Group();
-            handMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(0.18, 0.18, 0.55),
-                new THREE.MeshLambertMaterial({ color: 0xfdba74 })
+            // 스티브 1인칭 오른팔 (소매 + 피부)
+            armMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.18, 0.18, 0.52),
+                new THREE.MeshLambertMaterial({ color: 0xd99b66 })
             );
-            handMesh.position.set(0.38, -0.32, -0.58);
-            handMesh.rotation.set(0.15, -0.25, 0);
-            handGroup.add(handMesh);
+            armMesh.position.set(0.38, -0.32, -0.52);
+            armMesh.rotation.set(0.18, -0.25, 0);
+
+            heldPropMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.22, 0.22, 0.22),
+                new THREE.MeshLambertMaterial({ color: 0xd97706 })
+            );
+            heldPropMesh.position.set(0.36, -0.22, -0.68);
+            heldPropMesh.visible = false;
+
+            handGroup.add(armMesh, heldPropMesh);
             camera.add(handGroup);
             scene.add(camera);
         }
 
         function updateHandAppearance() {
-            if (!handMesh) return;
+            if (!armMesh || !heldPropMesh) return;
             const slot = inventory[activeHotbarSlot];
             if (!slot || !ITEMS[slot.id]) {
-                handMesh.material.color.setHex(0xfdba74);
-                handMesh.scale.set(1, 1, 1);
+                armMesh.visible = true;
+                heldPropMesh.visible = false;
                 return;
             }
             const info = ITEMS[slot.id];
             if (info.type === 'tool') {
-                const c = slot.id.startsWith('iron') ? 0xe2e8f0 : slot.id.startsWith('stone') ? 0x78716c : 0xb45309;
-                handMesh.material.color.setHex(c);
-                handMesh.scale.set(0.55, 0.55, 1.45);
+                armMesh.visible = true;
+                heldPropMesh.visible = true;
+                const c = slot.id.startsWith('diamond') ? 0x22d3ee
+                    : slot.id.startsWith('iron') ? 0xe2e8f0
+                    : slot.id.startsWith('stone') ? 0x78716c : 0xb45309;
+                heldPropMesh.material.color.setHex(c);
+                heldPropMesh.scale.set(0.35, 1.35, 0.35);
+                heldPropMesh.rotation.set(0.35, 0, -0.2);
             } else if (info.type === 'block') {
+                armMesh.visible = false;
+                heldPropMesh.visible = true;
                 const bColor = BLOCK_PROPS[info.blockType]?.color || 0xd97706;
-                handMesh.material.color.setHex(bColor);
-                handMesh.scale.set(1.3, 1.3, 0.55);
+                heldPropMesh.material.color.setHex(bColor);
+                heldPropMesh.scale.set(1.15, 1.15, 1.15);
+                heldPropMesh.rotation.set(0, 0.5, 0);
             } else {
-                handMesh.material.color.setHex(0xf87171);
-                handMesh.scale.set(0.9, 0.9, 0.7);
+                armMesh.visible = true;
+                heldPropMesh.visible = true;
+                heldPropMesh.material.color.setHex(info.type === 'food' ? 0xef4444 : 0x38bdf8);
+                heldPropMesh.scale.set(0.65, 0.65, 0.65);
+                heldPropMesh.rotation.set(0, 0.3, 0);
             }
         }
 
-        function showToast(msg, colorClass = 'bg-black/80 text-white') {
+        function showToast(msg, colorClass = 'bg-black/85 text-white') {
             const box = document.getElementById('toast-box');
             const el = document.createElement('div');
             el.className = `px-3 py-1 rounded text-xs font-bold border border-white/25 shadow-lg ${colorClass}`;
             el.textContent = msg;
             box.appendChild(el);
-            setTimeout(() => el.remove(), 2200);
+            setTimeout(() => el.remove(), 2400);
         }
 
         function initEngine() {
@@ -443,7 +653,7 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
-            ambientLight = new THREE.AmbientLight(0xffffff, 0.68);
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
             scene.add(ambientLight);
 
             sunLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
@@ -536,7 +746,6 @@
             scene.add(shieldDomeMesh);
         }
 
-        // 변경된 블록 타입만 추적하여 0.1ms 만에 부분 갱신 (멀티 렉 제거 핵심)
         function setVoxel(x, y, z, type, rebuildNow = false) {
             const key = `${x},${y},${z}`;
             const oldType = voxelMap.get(key);
@@ -549,9 +758,7 @@
                 voxelMap.set(key, type);
                 dirtyBlockTypes.add(type);
             }
-            if (rebuildNow) {
-                rebuildDirtyInstances();
-            }
+            if (rebuildNow) rebuildDirtyInstances();
         }
 
         function getVoxel(x, y, z) {
@@ -649,7 +856,9 @@
                         if (y === height) {
                             setVoxel(x, y, z, topBlock);
                         } else {
-                            setVoxel(x, y, z, (y === -1 && Math.random() < 0.25) ? 'iron_ore' : 'stone');
+                            const r = Math.random();
+                            const ore = r < 0.15 ? 'coal_ore' : r < 0.25 ? 'iron_ore' : r < 0.29 ? 'diamond_ore' : 'stone';
+                            setVoxel(x, y, z, y === -1 ? ore : 'stone');
                         }
                     }
 
@@ -657,13 +866,19 @@
                         const hash = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
                         if (hash < 0.024) {
                             buildTree(x, height + 1, z);
-                        } else if (hash > 0.985) {
+                        } else if (hash > 0.982) {
                             setVoxel(x, height + 1, z, 'stone');
-                            if (Math.random() < 0.4) setVoxel(x, height + 2, z, 'iron_ore');
+                            const rOre = Math.random();
+                            if (rOre < 0.35) setVoxel(x, height + 2, z, 'coal_ore');
+                            else if (rOre < 0.55) setVoxel(x, height + 2, z, 'iron_ore');
+                            else if (rOre < 0.62) setVoxel(x, height + 2, z, 'diamond_ore');
                         }
                     }
                 }
             }
+
+            // 스폰 지점 옆에 기본 제작대 1개 배치해 바로 쓸 수 있게 제공
+            setVoxel(2, 1, 2, 'crafting_table');
 
             rebuildInstances();
             spawnInitialAnimals();
@@ -674,13 +889,11 @@
             playerPitch = -0.15;
             camera.position.set(playerPos.x, playerPos.y + 1.55, playerPos.z);
             camera.quaternion.setFromEuler(new THREE.Euler(playerPitch, playerYaw, 0, 'YXZ'));
-            if (renderer && scene && camera) {
-                renderer.render(scene, camera);
-            }
+            if (renderer && scene && camera) renderer.render(scene, camera);
         }
 
         // ==========================================
-        // 4. 부드러운 충돌 & 바닥 판정
+        // 4. 충돌 / 게임 모드 / 난이도 설정
         // ==========================================
         function isSolidBlockAt(bx, by, bz) {
             const t = getVoxel(bx, by, bz);
@@ -693,14 +906,13 @@
             const maxStepUp = Math.floor(currentFeetY + 0.65);
 
             for (let y = maxStepUp; y >= -3; y--) {
-                if (isSolidBlockAt(bx, y, bz)) {
-                    return y + 0.5;
-                }
+                if (isSolidBlockAt(bx, y, bz)) return y + 0.5;
             }
             return -2.5;
         }
 
         function canMoveToXZ(nx, nz, feetY) {
+            if (gameMode === 'creative' && isFlying) return true;
             const r = 0.28;
             const checkPts = [
                 [nx - r, nz - r], [nx + r, nz - r],
@@ -721,16 +933,73 @@
             return true;
         }
 
+        function setGameMode(mode) {
+            gameMode = (mode === 'creative' || mode === 'c' || mode === '1') ? 'creative' : 'survival';
+            const badge = document.getElementById('mode-badge');
+            const creativeBtn = document.getElementById('btn-creative-box');
+            const flyDownBtn = document.getElementById('btn-mobile-flydown');
+
+            if (gameMode === 'creative') {
+                badge.textContent = '✨ 크리에이티브';
+                badge.className = 'text-purple-300';
+                creativeBtn.classList.remove('hidden');
+                flyDownBtn.classList.remove('hidden');
+                isFlying = true;
+                showToast('✨ 크리에이티브 모드 활성화! (블록 무제한 / 비행 가능)', 'bg-purple-800 text-white');
+            } else {
+                badge.textContent = '⚔️ 서바이벌';
+                badge.className = 'text-emerald-300';
+                creativeBtn.classList.add('hidden');
+                flyDownBtn.classList.add('hidden');
+                isFlying = false;
+                showToast('⚔️ 서바이벌 모드로 전환되었습니다.', 'bg-emerald-800 text-white');
+            }
+        }
+
+        function setDifficulty(diff) {
+            const map = {
+                peaceful: { label: '🕊️ 평화로움', cls: 'text-sky-300' },
+                easy:     { label: '🌱 쉬움',     cls: 'text-emerald-300' },
+                normal:   { label: '⚔️ 보통',     cls: 'text-orange-300' },
+                hard:     { label: '🔥 어려움',   cls: 'text-red-400' }
+            };
+            const d = map[diff] ? diff : 'normal';
+            difficulty = d;
+            const el = document.getElementById('diff-badge');
+            el.textContent = map[d].label;
+            el.className = map[d].cls;
+
+            if (d === 'peaceful') {
+                for (let i = entities.length - 1; i >= 0; i--) {
+                    if (entities[i].kind === 'monster') {
+                        scene.remove(entities[i].mesh);
+                        entities.splice(i, 1);
+                    }
+                }
+                if (raidActive) endRaidEvent(false);
+            }
+            showToast(`난이도가 [${map[d].label}]로 설정되었습니다.`, 'bg-gray-900 text-white');
+        }
+
+        function getDifficultyDamageMult() {
+            if (difficulty === 'peaceful') return 0;
+            if (difficulty === 'easy') return 0.6;
+            if (difficulty === 'hard') return 1.6;
+            return 1.0;
+        }
+
         // ==========================================
-        // 5. 인벤토리 / 제작대 / 도구 내구도 시스템
+        // 5. 인벤토리 & 실제 마크 3x3 조합 제작대
         // ==========================================
         function initStarterInventory() {
             inventory.fill(null);
             inventory[0] = { id: 'wood_axe', count: 1, durability: ITEMS.wood_axe.maxDurability };
             inventory[1] = { id: 'wood_pickaxe', count: 1, durability: ITEMS.wood_pickaxe.maxDurability };
             inventory[2] = { id: 'wood_sword', count: 1, durability: ITEMS.wood_sword.maxDurability };
-            inventory[3] = { id: 'wood', count: 6 };
-            inventory[4] = { id: 'cooked_meat', count: 3 };
+            inventory[3] = { id: 'wood', count: 8 };
+            inventory[4] = { id: 'cobblestone', count: 6 };
+            inventory[5] = { id: 'coal', count: 4 };
+            inventory[6] = { id: 'cooked_meat', count: 3 };
             renderHotbar();
         }
 
@@ -783,6 +1052,7 @@
         }
 
         function damageActiveTool() {
+            if (gameMode === 'creative') return;
             const slot = inventory[activeHotbarSlot];
             if (!slot) return;
             const info = ITEMS[slot.id];
@@ -830,57 +1100,189 @@
                 const info = ITEMS[cur.id];
                 label.textContent = info.type === 'tool'
                     ? `${info.name} (내구도 ${cur.durability}/${info.maxDurability})`
-                    : `${info.name} (${cur.count}개)`;
+                    : `${info.name} (${gameMode === 'creative' ? '∞' : cur.count + '개'})`;
             } else {
                 label.textContent = '맨손';
             }
             updateHandAppearance();
         }
 
-        function toggleInventoryModal() {
-            const modal = document.getElementById('inventory-modal');
-            const opening = modal.classList.contains('hidden');
-            if (opening) {
-                if (document.pointerLockElement) document.exitPointerLock();
-                selectedSwapSlot = null;
-                renderInventoryModal();
-                modal.classList.remove('hidden');
-            } else {
-                modal.classList.add('hidden');
+        // 3x3 조합 패턴 정규화(좌상단 정렬)로 어떤 칸에 놓아도 실제 마크처럼 인식
+        function normalizePattern(arr9) {
+            let minR = 3, maxR = -1, minC = 3, maxC = -1;
+            for (let i = 0; i < 9; i++) {
+                if (arr9[i]) {
+                    const r = Math.floor(i / 3);
+                    const c = i % 3;
+                    if (r < minR) minR = r;
+                    if (r > maxR) maxR = r;
+                    if (c < minC) minC = c;
+                    if (c > maxC) maxC = c;
+                }
             }
+            if (maxR === -1) return '';
+            const rows = [];
+            for (let r = minR; r <= maxR; r++) {
+                const cols = [];
+                for (let c = minC; c <= maxC; c++) {
+                    cols.push(arr9[r * 3 + c] || '_');
+                }
+                rows.push(cols.join(','));
+            }
+            return rows.join('|');
+        }
+
+        function evaluateCraftGrid() {
+            const curSig = normalizePattern(craftGrid.map(c => c ? c.id : null));
+            if (!curSig) return null;
+            for (const rec of SHAPED_RECIPES) {
+                if (normalizePattern(rec.grid) === curSig) {
+                    return rec;
+                }
+            }
+            return null;
+        }
+
+        function clearCraftGridToInventory() {
+            for (let i = 0; i < 9; i++) {
+                if (craftGrid[i]) {
+                    addItemToInventory(craftGrid[i].id, craftGrid[i].count);
+                    craftGrid[i] = null;
+                }
+            }
+            renderInventoryModal();
+        }
+
+        function takeCraftResult() {
+            const matched = evaluateCraftGrid();
+            if (!matched) return;
+            if (!addItemToInventory(matched.out, matched.count)) return;
+
+            for (let i = 0; i < 9; i++) {
+                if (craftGrid[i]) {
+                    craftGrid[i].count -= 1;
+                    if (craftGrid[i].count <= 0) craftGrid[i] = null;
+                }
+            }
+            showToast(`🔨 ${matched.name} 조합 완료!`, 'bg-emerald-800 text-white');
+            renderInventoryModal();
+        }
+
+        function openCraftingModal(fromTable = false) {
+            if (document.pointerLockElement) document.exitPointerLock();
+            selectedSwapSlot = null;
+            document.getElementById('inv-modal-title').textContent = fromTable
+                ? '🔨 작업대 (3x3 실제 마크 조합법)'
+                : '🎒 보관함 & 3x3 조합 제작';
+            renderInventoryModal();
+            document.getElementById('inventory-modal').classList.remove('hidden');
+        }
+
+        function closeInventoryModal() {
+            clearCraftGridToInventory();
+            document.getElementById('inventory-modal').classList.add('hidden');
         }
 
         function renderInventoryModal() {
+            // 1. 3x3 조합 격자 렌더링
+            const grid3x3 = document.getElementById('craft-grid-3x3');
+            grid3x3.innerHTML = '';
+            for (let g = 0; g < 9; g++) {
+                const cSlot = craftGrid[g];
+                const cell = document.createElement('button');
+                cell.className = 'inv-slot w-11 h-11 rounded relative flex items-center justify-center text-lg';
+                if (cSlot && ITEMS[cSlot.id]) {
+                    cell.innerHTML = `<span>${ITEMS[cSlot.id].icon}</span>`;
+                    if (cSlot.count > 1) {
+                        cell.innerHTML += `<span class="absolute bottom-0 right-1 text-[10px] font-black text-white text-shadow-mc">${cSlot.count}</span>`;
+                    }
+                }
+                cell.onclick = () => {
+                    // 가방에서 재료를 선택한 상태면 1개 배치
+                    if (selectedSwapSlot !== null && inventory[selectedSwapSlot]) {
+                        const src = inventory[selectedSwapSlot];
+                        if (!craftGrid[g]) {
+                            craftGrid[g] = { id: src.id, count: 1 };
+                        } else if (craftGrid[g].id === src.id) {
+                            craftGrid[g].count += 1;
+                        } else {
+                            return;
+                        }
+                        if (gameMode !== 'creative') {
+                            src.count -= 1;
+                            if (src.count <= 0) {
+                                inventory[selectedSwapSlot] = null;
+                                selectedSwapSlot = null;
+                            }
+                        }
+                        renderHotbar();
+                        renderInventoryModal();
+                    } else if (craftGrid[g]) {
+                        // 조합칸 클릭 시 재료 회수
+                        addItemToInventory(craftGrid[g].id, craftGrid[g].count);
+                        craftGrid[g] = null;
+                        renderInventoryModal();
+                    }
+                };
+                grid3x3.appendChild(cell);
+            }
+
+            // 2. 조합 결과 슬롯 업데이트
+            const matched = evaluateCraftGrid();
+            const resSlot = document.getElementById('craft-result-slot');
+            const resLabel = document.getElementById('craft-result-label');
+            if (matched && ITEMS[matched.out]) {
+                const outInfo = ITEMS[matched.out];
+                resSlot.innerHTML = `<span>${outInfo.icon}</span><span class="absolute bottom-0.5 right-1 text-xs font-black text-white text-shadow-mc">${matched.count}</span>`;
+                resLabel.textContent = `✅ 완성: ${matched.name} (클릭하여 수령!)`;
+                resLabel.className = 'text-center text-xs font-black text-emerald-800';
+            } else {
+                resSlot.innerHTML = '';
+                resLabel.textContent = '조합 격자에 재료를 놓거나 아래 도감을 클릭하세요';
+                resLabel.className = 'text-center text-[11px] font-bold text-gray-700';
+            }
+
+            // 3. 실제 마크 조합법 도감 (클릭 시 3x3 격자에 자동 세팅)
             const craftEl = document.getElementById('crafting-list');
             craftEl.innerHTML = '';
-            RECIPES.forEach((rec) => {
+            SHAPED_RECIPES.forEach((rec) => {
                 const outInfo = ITEMS[rec.out];
-                const canCraft = Object.entries(rec.req).every(([id, cnt]) => countItemInInventory(id) >= cnt);
+                const neededCounts = {};
+                rec.grid.forEach(id => { if (id) neededCounts[id] = (neededCounts[id] || 0) + 1; });
+                const canCraft = gameMode === 'creative' || Object.entries(neededCounts).every(([id, cnt]) => countItemInInventory(id) >= cnt);
+
+                const reqText = Object.entries(neededCounts).map(([id, cnt]) => `${ITEMS[id].name}x${cnt}`).join(' + ');
                 const btn = document.createElement('button');
-                btn.className = `w-full p-2 border-2 border-black flex items-center justify-between text-left ${canCraft ? 'bg-emerald-100 hover:bg-emerald-200' : 'bg-gray-300 opacity-65'}`;
+                btn.className = `w-full p-1.5 border border-black flex items-center justify-between text-left ${canCraft ? 'bg-emerald-100 hover:bg-emerald-200' : 'bg-gray-300 opacity-65'}`;
                 btn.innerHTML = `
-                    <div class="flex items-center gap-2">
-                        <span class="text-xl">${outInfo.icon}</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-lg">${outInfo.icon}</span>
                         <div>
-                            <div class="text-xs font-black text-gray-900">${outInfo.name} x${rec.count}</div>
-                            <div class="text-[10px] font-bold text-gray-700">재료: ${rec.desc}</div>
+                            <div class="text-[11px] font-black text-gray-900">${rec.name}</div>
+                            <div class="text-[10px] font-bold text-gray-700">${reqText}</div>
                         </div>
                     </div>
-                    <span class="mc-btn px-2 py-1 text-[11px] font-black">${canCraft ? '제작' : '부족'}</span>
+                    <span class="mc-btn px-2 py-0.5 text-[10px] font-black">${canCraft ? '배치' : '부족'}</span>
                 `;
                 btn.onclick = () => {
                     if (!canCraft) {
-                        showToast('재료가 부족합니다!', 'bg-red-800 text-white');
+                        showToast('조합에 필요한 재료가 부족합니다!', 'bg-red-800 text-white');
                         return;
                     }
-                    Object.entries(rec.req).forEach(([id, cnt]) => consumeItemFromInventory(id, cnt));
-                    addItemToInventory(rec.out, rec.count);
-                    showToast(`🔨 ${outInfo.name} 제작 완료!`, 'bg-emerald-800 text-white');
+                    clearCraftGridToInventory();
+                    for (let i = 0; i < 9; i++) {
+                        const reqId = rec.grid[i];
+                        if (reqId) {
+                            if (gameMode !== 'creative') consumeItemFromInventory(reqId, 1);
+                            craftGrid[i] = { id: reqId, count: 1 };
+                        }
+                    }
                     renderInventoryModal();
                 };
                 craftEl.appendChild(btn);
             });
 
+            // 4. 가방 & 핫바 렌더링
             const storageGrid = document.getElementById('inv-storage-grid');
             const hotbarGrid = document.getElementById('inv-hotbar-grid');
             storageGrid.innerHTML = '';
@@ -898,7 +1300,9 @@
                 }
                 cell.onclick = () => {
                     if (selectedSwapSlot === null) {
-                        selectedSwapSlot = i;
+                        if (inventory[i]) selectedSwapSlot = i;
+                    } else if (selectedSwapSlot === i) {
+                        selectedSwapSlot = null;
                     } else {
                         const tmp = inventory[selectedSwapSlot];
                         inventory[selectedSwapSlot] = inventory[i];
@@ -914,9 +1318,87 @@
             }
         }
 
+        function toggleCreativeCatalog() {
+            const modal = document.getElementById('creative-modal');
+            const opening = modal.classList.contains('hidden');
+            if (opening) {
+                if (document.pointerLockElement) document.exitPointerLock();
+                const grid = document.getElementById('creative-items-grid');
+                grid.innerHTML = '';
+                Object.entries(ITEMS).forEach(([id, info]) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'mc-btn p-2 flex flex-col items-center justify-center gap-1 rounded';
+                    btn.innerHTML = `<span class="text-xl">${info.icon}</span><span class="text-[10px] font-bold text-center leading-tight">${info.name}</span>`;
+                    btn.onclick = () => {
+                        addItemToInventory(id, info.stackable ? 64 : 1);
+                        showToast(`✨ [${info.name}] 지급 완료!`, 'bg-purple-800 text-white');
+                    };
+                    grid.appendChild(btn);
+                });
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
         // ==========================================
-        // 6. 블록 채굴 / 설치 / 모닥불 보호막 / 전투
+        // 6. 바닥 드롭 아이템(3D 회전 자석 루팅) & 채굴 · 설치 · 전투
         // ==========================================
+        function spawnDroppedItem(itemId, count, x, y, z) {
+            if (!ITEMS[itemId] || droppedItems.length > 45) return;
+            const info = ITEMS[itemId];
+            const color = info.type === 'block' && BLOCK_PROPS[info.blockType]
+                ? BLOCK_PROPS[info.blockType].color
+                : itemId === 'emerald' ? 0x10b981
+                : itemId === 'diamond' ? 0x22d3ee
+                : itemId === 'iron_ingot' ? 0xe2e8f0
+                : itemId === 'gunpowder' ? 0x374151
+                : itemId === 'bone' ? 0xf8fafc
+                : 0xf87171;
+
+            const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.32, 0.32, 0.32),
+                new THREE.MeshLambertMaterial({ color })
+            );
+            mesh.position.set(x, y + 0.35, z);
+            scene.add(mesh);
+
+            droppedItems.push({
+                itemId,
+                count,
+                mesh,
+                baseY: y + 0.35,
+                age: 0
+            });
+        }
+
+        function updateDroppedItems(delta) {
+            for (let i = droppedItems.length - 1; i >= 0; i--) {
+                const d = droppedItems[i];
+                d.age += delta;
+                d.mesh.rotation.y += delta * 2.6;
+                d.mesh.position.y = d.baseY + Math.sin(d.age * 4) * 0.12;
+
+                const dist = Math.hypot(playerPos.x - d.mesh.position.x, playerPos.z - d.mesh.position.z);
+                if (dist < 2.2) {
+                    // 자석처럼 플레이어에게 끌려옴
+                    d.mesh.position.lerp(new THREE.Vector3(playerPos.x, playerPos.y + 0.8, playerPos.z), Math.min(1, delta * 10));
+                    if (dist < 0.85) {
+                        if (addItemToInventory(d.itemId, d.count)) {
+                            showToast(`✨ ${ITEMS[d.itemId].icon} ${ITEMS[d.itemId].name} +${d.count}`, 'bg-gray-900/90 text-amber-300');
+                            scene.remove(d.mesh);
+                            droppedItems.splice(i, 1);
+                            continue;
+                        }
+                    }
+                }
+                if (d.age > 90) {
+                    scene.remove(d.mesh);
+                    droppedItems.splice(i, 1);
+                }
+            }
+        }
+
         function getTargetBlockRaycast() {
             raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
             raycaster.far = 5.5;
@@ -946,17 +1428,14 @@
         }
 
         function getMiningSpeedMultiplier(blockType) {
+            if (gameMode === 'creative') return 999;
             const slot = inventory[activeHotbarSlot];
             if (!slot) return 1.0;
             const info = ITEMS[slot.id];
             if (!info || info.type !== 'tool') return 1.0;
-
             const prop = BLOCK_PROPS[blockType];
             if (!prop) return 1.0;
-            if (prop.preferred === info.toolKind) {
-                return info.speed;
-            }
-            return 1.2;
+            return prop.preferred === info.toolKind ? info.speed : 1.2;
         }
 
         function spawnBlockParticles(x, y, z, color) {
@@ -975,11 +1454,33 @@
             }
         }
 
+        function triggerTntExplosion(tx, ty, tz) {
+            setVoxel(tx, ty, tz, null, true);
+            sendMultiplayerEvent({ type: 'BLOCK_BREAK', x: tx, y: ty, z: tz });
+            spawnBlockParticles(tx, ty, tz, 0xef4444);
+            showToast('🧨 TNT 폭발!', 'bg-red-800 text-white');
+
+            for (let dx = -2; dx <= 2; dx++) {
+                for (let dy = -2; dy <= 2; dy++) {
+                    for (let dz = -2; dz <= 2; dz++) {
+                        if (dx * dx + dy * dy + dz * dz <= 6) {
+                            const bx = tx + dx, by = ty + dy, bz = tz + dz;
+                            if (by >= 0 && getVoxel(bx, by, bz)) {
+                                setVoxel(bx, by, bz, null);
+                            }
+                        }
+                    }
+                }
+            }
+            rebuildDirtyInstances();
+        }
+
         function performPrimaryAction() {
             triggerHandSwing();
             const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
             const slot = inventory[activeHotbarSlot];
-            const weaponDamage = (slot && ITEMS[slot.id] && ITEMS[slot.id].damage) ? ITEMS[slot.id].damage : 2;
+            const weaponDamage = gameMode === 'creative' ? 50
+                : (slot && ITEMS[slot.id] && ITEMS[slot.id].damage) ? ITEMS[slot.id].damage : 2;
 
             for (let i = entities.length - 1; i >= 0; i--) {
                 const ent = entities[i];
@@ -994,15 +1495,25 @@
                     showToast(`💥 ${ent.name} 타격! (-${weaponDamage})`, 'bg-amber-900/90 text-white');
 
                     if (ent.hp <= 0) {
+                        const ex = ent.mesh.position.x, ey = ent.mesh.position.y, ez = ent.mesh.position.z;
                         scene.remove(ent.mesh);
                         entities.splice(i, 1);
+
+                        // 몬스터 & 동물 처치 시 바닥에 3D 아이템 드롭!
                         if (ent.kind === 'animal') {
-                            addItemToInventory('raw_meat', 2);
-                            if (ent.subType === 'sheep') addItemToInventory('snow', 1);
-                            showToast(`🥩 ${ent.name} 사냥 완료! 생고기 2개 획득`, 'bg-amber-800 text-white');
+                            spawnDroppedItem('raw_meat', 2, ex, ey, ez);
+                            if (ent.subType === 'sheep') spawnDroppedItem('snow', 1, ex + 0.3, ey, ez);
                         } else {
-                            addItemToInventory('iron_ingot', 1);
-                            showToast(`⚔️ ${ent.name} 처치! 철 주괴 획득`, 'bg-sky-800 text-white');
+                            if (ent.subType === 'creeper') spawnDroppedItem('gunpowder', 2, ex, ey, ez);
+                            else if (ent.subType === 'skeleton') spawnDroppedItem('bone', 2, ex, ey, ez);
+                            else if (ent.subType === 'pillager' || ent.subType === 'ravager') {
+                                spawnDroppedItem('emerald', ent.subType === 'ravager' ? 3 : 1, ex, ey, ez);
+                                spawnDroppedItem('iron_ingot', 1, ex + 0.3, ey, ez);
+                            } else {
+                                spawnDroppedItem('rotten_flesh', 2, ex, ey, ez);
+                                if (Math.random() < 0.35) spawnDroppedItem('iron_ingot', 1, ex + 0.3, ey, ez);
+                            }
+                            if (raidActive) checkRaidProgress();
                         }
                     }
                     return;
@@ -1012,24 +1523,41 @@
 
         function performSecondaryAction() {
             triggerHandSwing();
+
+            // 1. 제작대 / TNT 상호작용 우선 확인
+            if (targetBlock) {
+                if (targetBlock.type === 'crafting_table') {
+                    openCraftingModal(true);
+                    return;
+                }
+                if (targetBlock.type === 'tnt') {
+                    triggerTntExplosion(targetBlock.x, targetBlock.y, targetBlock.z);
+                    return;
+                }
+            }
+
             const slot = inventory[activeHotbarSlot];
             if (!slot || !ITEMS[slot.id]) return;
             const info = ITEMS[slot.id];
 
+            // 2. 음식 섭취
             if (info.type === 'food') {
-                if (playerHP >= maxPlayerHP) {
+                if (playerHP >= maxPlayerHP && gameMode !== 'creative') {
                     showToast('체력이 이미 가득 찼습니다!');
                     return;
                 }
                 playerHP = Math.min(maxPlayerHP, playerHP + info.heal);
                 document.getElementById('hp-text').textContent = playerHP;
-                slot.count -= 1;
-                if (slot.count <= 0) inventory[activeHotbarSlot] = null;
-                renderHotbar();
+                if (gameMode !== 'creative') {
+                    slot.count -= 1;
+                    if (slot.count <= 0) inventory[activeHotbarSlot] = null;
+                    renderHotbar();
+                }
                 showToast(`🍖 ${info.name} 섭취 (+${info.heal} 체력)`, 'bg-emerald-800 text-white');
                 return;
             }
 
+            // 3. 블록 설치
             if (info.type === 'block' && targetBlock) {
                 const nx = targetBlock.x + Math.round(targetBlock.normal.x);
                 const ny = targetBlock.y + Math.round(targetBlock.normal.y);
@@ -1043,24 +1571,30 @@
                 if (!getVoxel(nx, ny, nz)) {
                     setVoxel(nx, ny, nz, info.blockType, true);
                     sendMultiplayerEvent({ type: 'BLOCK_PLACE', x: nx, y: ny, z: nz, blockType: info.blockType });
-                    slot.count -= 1;
-                    if (slot.count <= 0) inventory[activeHotbarSlot] = null;
-                    renderHotbar();
+                    if (gameMode !== 'creative') {
+                        slot.count -= 1;
+                        if (slot.count <= 0) inventory[activeHotbarSlot] = null;
+                        renderHotbar();
+                    }
                 }
             }
         }
 
         function feedCampfire() {
+            if (raidActive) {
+                showToast('📯 습격(레이드) 중에는 보호막이 비활성화됩니다! 적을 모두 물리치세요!', 'bg-red-900 text-white');
+                return;
+            }
             const distToFire = Math.hypot(playerPos.x, playerPos.z);
             if (distToFire > shieldRadius + 3) {
                 showToast('🔥 모닥불 근처에서 장작을 넣을 수 있습니다!', 'bg-amber-900 text-white');
                 return;
             }
-            if (countItemInInventory('wood') < 1) {
+            if (gameMode !== 'creative' && countItemInInventory('wood') < 1) {
                 showToast('🪵 참나무 원목이 1개 이상 필요합니다!', 'bg-red-900 text-white');
                 return;
             }
-            consumeItemFromInventory('wood', 1);
+            if (gameMode !== 'creative') consumeItemFromInventory('wood', 1);
             shieldRadius = Math.min(24.0, shieldRadius + 0.5);
             updateShieldVisuals();
             showToast(`🛡️ 모닥불 보호막 확장! (${shieldRadius.toFixed(1)}m)`, 'bg-sky-800 text-white');
@@ -1068,15 +1602,74 @@
         }
 
         function updateShieldVisuals() {
-            document.getElementById('shield-text').textContent = shieldRadius.toFixed(1);
+            document.getElementById('shield-text').textContent = raidActive ? '해제됨' : shieldRadius.toFixed(1);
             if (shieldDomeMesh) {
+                shieldDomeMesh.visible = !raidActive;
                 shieldDomeMesh.scale.set(shieldRadius, shieldRadius, shieldRadius);
             }
         }
 
         // ==========================================
-        // 7. 낮/밤 사이클 & 동물 · 몬스터(크리퍼 점멸 폭발)
+        // 7. 습격(레이드) 이벤트 & 고퀄리티 몬스터 · 동물 AI
         // ==========================================
+        function triggerRaidEvent(broadcast = true) {
+            if (difficulty === 'peaceful') {
+                showToast('🕊️ 평화로움 난이도에서는 습격이 발생하지 않습니다!', 'bg-sky-900 text-white');
+                return;
+            }
+            if (raidActive) {
+                showToast('📯 이미 습격이 진행 중입니다!');
+                return;
+            }
+            raidActive = true;
+            updateShieldVisuals();
+            document.getElementById('raid-bar').classList.remove('hidden');
+
+            const waveCount = difficulty === 'hard' ? 8 : difficulty === 'easy' ? 4 : 6;
+            raidTotalMobs = waveCount;
+            const raidTypes = ['pillager', 'pillager', 'creeper', 'zombie', 'skeleton', 'ravager'];
+
+            for (let i = 0; i < waveCount; i++) {
+                const ang = (i / waveCount) * Math.PI * 2;
+                const rad = 14 + Math.random() * 6;
+                const rx = Math.round(Math.cos(ang) * rad);
+                const rz = Math.round(Math.sin(ang) * rad);
+                spawnEntity('monster', raidTypes[i % raidTypes.length], rx, rz, true);
+            }
+
+            checkRaidProgress();
+            appendChatLog('📯 <b class="text-red-400">[습격 경보]</b> 모닥불 보호막이 사라졌습니다! 몰려오는 약탈자 무리를 막아내세요!');
+            showToast('📯 습격 시작! 모닥불 보호막이 사라졌습니다!', 'bg-red-900 text-white');
+            if (broadcast) sendMultiplayerEvent({ type: 'RAID_STATE', active: true });
+        }
+
+        function checkRaidProgress() {
+            if (!raidActive) return;
+            const remain = entities.filter(e => e.isRaidMob).length;
+            document.getElementById('raid-remain').textContent = remain;
+            const pct = raidTotalMobs > 0 ? Math.max(0, (remain / raidTotalMobs) * 100) : 0;
+            document.getElementById('raid-bar-fill').style.width = `${pct}%`;
+
+            if (remain <= 0) {
+                endRaidEvent(true);
+            }
+        }
+
+        function endRaidEvent(victory = true) {
+            raidActive = false;
+            document.getElementById('raid-bar').classList.add('hidden');
+            updateShieldVisuals();
+            if (victory) {
+                shieldRadius = Math.min(24.0, shieldRadius + 1.0);
+                updateShieldVisuals();
+                addItemToInventory('emerald', 3);
+                addItemToInventory('golden_apple', 1);
+                appendChatLog('🏆 <b class="text-emerald-400">[습격 승리!]</b> 모닥불 보호막이 복구되고 전리품(에메랄드 3개, 황금사과)을 획득했습니다!');
+                showToast('🏆 습격 승리! 보호막 복구 및 보상 지급!', 'bg-emerald-800 text-white');
+                sendMultiplayerEvent({ type: 'RAID_STATE', active: false });
+            }
+        }
+
         function spawnInitialAnimals() {
             const animalTypes = ['pig', 'cow', 'chicken', 'sheep'];
             for (let i = 0; i < 8; i++) {
@@ -1084,29 +1677,33 @@
                 const dist = 8 + (i % 3) * 4;
                 const ax = Math.round(Math.cos(ang) * dist);
                 const az = Math.round(Math.sin(ang) * dist);
-                spawnEntity('animal', animalTypes[i % animalTypes.length], ax, az);
+                spawnEntity('animal', animalTypes[i % animalTypes.length], ax, az, false);
             }
         }
 
         function spawnNightWave() {
+            if (difficulty === 'peaceful') return;
             const mobs = ['creeper', 'zombie', 'skeleton'];
-            for (let i = 0; i < 5; i++) {
+            const count = difficulty === 'hard' ? 6 : 4;
+            for (let i = 0; i < count; i++) {
                 const ang = Math.random() * Math.PI * 2;
                 const rad = shieldRadius + 5 + Math.random() * 12;
                 const mx = Math.max(-WORLD_HALF + 3, Math.min(WORLD_HALF - 3, Math.round(Math.cos(ang) * rad)));
                 const mz = Math.max(-WORLD_HALF + 3, Math.min(WORLD_HALF - 3, Math.round(Math.sin(ang) * rad)));
-                spawnEntity('monster', mobs[i % mobs.length], mx, mz);
+                spawnEntity('monster', mobs[i % mobs.length], mx, mz, false);
             }
         }
 
-        function spawnEntity(kind, subType, x, z) {
+        function spawnEntity(kind, subType, x, z, isRaidMob = false) {
             const floorY = getFloorYAt(x, z, 5);
             const group = new THREE.Group();
             const legs = [];
             let name = '생물';
             let baseColor = 0xffffff;
+            let hp = 10;
 
             if (kind === 'animal') {
+                hp = 8;
                 name = subType === 'pig' ? '돼지' : subType === 'cow' ? '소' : subType === 'sheep' ? '양' : '닭';
                 baseColor = subType === 'pig' ? 0xf472b6 : subType === 'cow' ? 0x57534e : subType === 'sheep' ? 0xf8fafc : 0xfef08a;
                 const bodyMat = new THREE.MeshLambertMaterial({ color: baseColor });
@@ -1136,17 +1733,36 @@
                 group.userData.bodyMat = bodyMat;
                 group.userData.headMat = bodyMat;
             } else {
-                name = subType === 'creeper' ? '크리퍼' : subType === 'zombie' ? '좀비' : '스켈레톤';
-                baseColor = subType === 'creeper' ? 0x22c55e : subType === 'zombie' ? 0x15803d : 0xd6d3d1;
-                const bodyMat = new THREE.MeshLambertMaterial({ color: baseColor });
-                const headMat = new THREE.MeshLambertMaterial({ color: baseColor });
-                const body = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.15, 0.45), bodyMat);
-                body.position.y = 0.9;
-                const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), headMat);
-                head.position.y = 1.75;
+                hp = subType === 'ravager' ? 32 : subType === 'pillager' ? 16 : 14;
+                name = subType === 'creeper' ? '크리퍼'
+                    : subType === 'zombie' ? '좀비'
+                    : subType === 'skeleton' ? '스켈레톤'
+                    : subType === 'pillager' ? '약탈자'
+                    : '파괴수(보스)';
+                baseColor = subType === 'creeper' ? 0x22c55e
+                    : subType === 'zombie' ? 0x15803d
+                    : subType === 'skeleton' ? 0xd6d3d1
+                    : subType === 'pillager' ? 0x475569
+                    : 0x334155;
 
-                [[-0.18, 0.25, 0], [0.18, 0.25, 0]].forEach(([lx, ly, lz]) => {
-                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.22), bodyMat);
+                const bodyMat = new THREE.MeshLambertMaterial({ color: baseColor });
+                const headMat = new THREE.MeshLambertMaterial({ color: subType === 'pillager' ? 0x94a3b8 : baseColor });
+                const isBoss = subType === 'ravager';
+
+                const body = new THREE.Mesh(
+                    isBoss ? new THREE.BoxGeometry(1.3, 1.2, 1.8) : new THREE.BoxGeometry(0.65, 1.15, 0.45),
+                    bodyMat
+                );
+                body.position.y = isBoss ? 1.1 : 0.9;
+
+                const head = new THREE.Mesh(
+                    isBoss ? new THREE.BoxGeometry(0.85, 0.85, 0.85) : new THREE.BoxGeometry(0.55, 0.55, 0.55),
+                    headMat
+                );
+                head.position.set(0, isBoss ? 1.4 : 1.75, isBoss ? 1.0 : 0);
+
+                [[-0.22, 0.25, 0], [0.22, 0.25, 0]].forEach(([lx, ly, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.24), bodyMat);
                     leg.position.set(lx, ly, lz);
                     group.add(leg);
                     legs.push(leg);
@@ -1165,11 +1781,12 @@
                 kind,
                 subType,
                 name,
+                isRaidMob,
                 mesh: group,
                 legs,
                 walkPhase: Math.random() * 6,
                 hurtTimer: 0,
-                hp: kind === 'animal' ? 8 : 14,
+                hp,
                 fuseTimer: 0,
                 wanderAngle: Math.random() * Math.PI * 2,
                 attackCooldown: 0
@@ -1180,15 +1797,13 @@
             const pos = creeper.mesh.position.clone();
             spawnBlockParticles(pos.x, pos.y + 0.8, pos.z, 0x22c55e);
 
-            const cx = Math.round(pos.x);
-            const cy = Math.round(pos.y);
-            const cz = Math.round(pos.z);
+            const cx = Math.round(pos.x), cy = Math.round(pos.y), cz = Math.round(pos.z);
             for (let dx = -2; dx <= 2; dx++) {
                 for (let dy = -1; dy <= 2; dy++) {
                     for (let dz = -2; dz <= 2; dz++) {
                         if (dx * dx + dy * dy + dz * dz <= 5) {
                             const bx = cx + dx, by = cy + dy, bz = cz + dz;
-                            if (Math.hypot(bx, bz) > shieldRadius && by >= 0 && getVoxel(bx, by, bz)) {
+                            if ((raidActive || Math.hypot(bx, bz) > shieldRadius) && by >= 0 && getVoxel(bx, by, bz)) {
                                 setVoxel(bx, by, bz, null);
                             }
                         }
@@ -1198,14 +1813,16 @@
             rebuildDirtyInstances();
 
             const dist = pos.distanceTo(playerPos);
-            if (dist < 4.5 && Math.hypot(playerPos.x, playerPos.z) > shieldRadius) {
-                const dmg = Math.max(2, Math.round((4.5 - dist) * 2.2));
+            const isSafe = !raidActive && Math.hypot(playerPos.x, playerPos.z) <= shieldRadius;
+            if (dist < 4.5 && !isSafe && gameMode === 'survival' && difficulty !== 'peaceful') {
+                const dmg = Math.max(2, Math.round((4.5 - dist) * 2.2 * getDifficultyDamageMult()));
                 playerHP = Math.max(0, playerHP - dmg);
                 document.getElementById('hp-text').textContent = playerHP;
                 playerVel.y = 6.5;
                 showToast(`💥 크리퍼 폭발! (-${dmg} 체력)`, 'bg-red-800 text-white');
                 if (playerHP <= 0) respawnPlayer();
             }
+            if (creeper.isRaidMob && raidActive) checkRaidProgress();
         }
 
         function respawnPlayer() {
@@ -1219,14 +1836,20 @@
 
         function updateDayNightAndMobs(delta) {
             timeOfDay = (timeOfDay + delta * 0.0045) % 1.0;
-            if (timeOfDay < delta * 0.0045) dayCount++;
+            if (timeOfDay < delta * 0.0045) {
+                dayCount++;
+                if (dayCount >= nextAutoRaidDay && !raidActive && difficulty !== 'peaceful') {
+                    nextAutoRaidDay = dayCount + 2;
+                    triggerRaidEvent(true);
+                }
+            }
 
             const isNight = timeOfDay >= 0.52;
             if (isNight && !prevIsNight) {
                 showToast('🌙 밤이 되었습니다! 어둠 속에서 몬스터들이 나타납니다!', 'bg-indigo-950 text-indigo-200');
                 spawnNightWave();
             } else if (!isNight && prevIsNight) {
-                showToast('☀️ 아침이 밝았습니다! 몬스터들이 사라지고 동물들이 나타납니다.', 'bg-amber-700 text-white');
+                showToast('☀️ 아침이 밝았습니다!', 'bg-amber-700 text-white');
                 spawnInitialAnimals();
             }
             prevIsNight = isNight;
@@ -1239,7 +1862,7 @@
             if (isNight) {
                 scene.background.setHex(0x0f172a);
                 scene.fog.color.setHex(0x0f172a);
-                ambientLight.intensity = 0.28;
+                ambientLight.intensity = 0.30;
                 sunLight.intensity = 0.15;
                 badge.textContent = `🌙 밤 ${dayCount}일차`;
                 badge.className = 'text-indigo-300';
@@ -1252,30 +1875,33 @@
                 badge.className = 'text-amber-300';
             }
 
-            const insideShield = Math.hypot(playerPos.x, playerPos.z) <= shieldRadius;
+            const insideShield = !raidActive && Math.hypot(playerPos.x, playerPos.z) <= shieldRadius;
             const statusEl = document.getElementById('shield-status');
-            if (insideShield) {
+            if (raidActive) {
+                statusEl.textContent = '📯 습격 중 (보호막 해제)';
+                statusEl.className = 'px-2 py-1 rounded text-[11px] font-bold bg-red-900/90 text-red-200 border border-red-400 animate-pulse';
+            } else if (insideShield) {
                 statusEl.textContent = '🛡️ 안전 구역 내부';
                 statusEl.className = 'px-2 py-1 rounded text-[11px] font-bold bg-emerald-900/80 text-emerald-200 border border-emerald-500/40';
             } else {
                 statusEl.textContent = '⚠️ 보호막 바깥 (위험)';
-                statusEl.className = 'px-2 py-1 rounded text-[11px] font-bold bg-red-900/80 text-red-200 border border-red-500/40';
+                statusEl.className = 'px-2 py-1 rounded text-[11px] font-bold bg-amber-900/80 text-amber-200 border border-amber-500/40';
             }
 
             entitySpawnTimer += delta;
-            if (entitySpawnTimer > 3.0 && entities.length < 16) {
+            if (entitySpawnTimer > 3.2 && entities.length < 18) {
                 entitySpawnTimer = 0;
                 const ang = Math.random() * Math.PI * 2;
                 const rad = shieldRadius + 4 + Math.random() * 16;
                 const sx = Math.max(-WORLD_HALF + 3, Math.min(WORLD_HALF - 3, Math.round(Math.cos(ang) * rad)));
                 const sz = Math.max(-WORLD_HALF + 3, Math.min(WORLD_HALF - 3, Math.round(Math.sin(ang) * rad)));
 
-                if (isNight) {
+                if (isNight && difficulty !== 'peaceful') {
                     const mobs = ['creeper', 'zombie', 'skeleton'];
-                    spawnEntity('monster', mobs[Math.floor(Math.random() * mobs.length)], sx, sz);
-                } else {
+                    spawnEntity('monster', mobs[Math.floor(Math.random() * mobs.length)], sx, sz, false);
+                } else if (!isNight) {
                     const animals = ['pig', 'cow', 'chicken', 'sheep'];
-                    spawnEntity('animal', animals[Math.floor(Math.random() * animals.length)], sx, sz);
+                    spawnEntity('animal', animals[Math.floor(Math.random() * animals.length)], sx, sz, false);
                 }
             }
 
@@ -1309,7 +1935,8 @@
                         ent.mesh.rotation.y = -ent.wanderAngle + Math.PI / 2;
                     }
                 } else {
-                    if (!isNight) {
+                    // 레이드 몬스터는 낮에도 사라지지 않고 끝까지 싸움!
+                    if (!isNight && !ent.isRaidMob) {
                         scene.remove(ent.mesh);
                         entities.splice(i, 1);
                         continue;
@@ -1320,14 +1947,15 @@
                     const dist = Math.hypot(dx, dz);
 
                     const distFromFire = Math.hypot(pos.x, pos.z);
-                    if (distFromFire < shieldRadius + 0.6) {
+                    if (!raidActive && distFromFire < shieldRadius + 0.6) {
                         const pushAng = Math.atan2(pos.z, pos.x);
                         pos.x = Math.cos(pushAng) * (shieldRadius + 0.8);
                         pos.z = Math.sin(pushAng) * (shieldRadius + 0.8);
-                    } else if (dist > 1.3 && dist < 26) {
+                    } else if (dist > 1.3 && dist < 32) {
                         const ang = Math.atan2(dz, dx);
-                        pos.x += Math.cos(ang) * 2.5 * delta;
-                        pos.z += Math.sin(ang) * 2.5 * delta;
+                        const chaseSpd = ent.subType === 'ravager' ? 2.9 : 2.5;
+                        pos.x += Math.cos(ang) * chaseSpd * delta;
+                        pos.z += Math.sin(ang) * chaseSpd * delta;
                         pos.y = getFloorYAt(pos.x, pos.z, pos.y + 1);
                         ent.mesh.rotation.y = -ang + Math.PI / 2;
                     }
@@ -1355,11 +1983,13 @@
                         }
                     } else {
                         ent.attackCooldown = Math.max(0, ent.attackCooldown - delta);
-                        if (dist < 1.8 && ent.attackCooldown <= 0 && !insideShield) {
-                            ent.attackCooldown = 1.4;
-                            playerHP = Math.max(0, playerHP - 2);
+                        if (dist < 1.9 && ent.attackCooldown <= 0 && !insideShield && gameMode === 'survival' && difficulty !== 'peaceful') {
+                            ent.attackCooldown = 1.35;
+                            const baseDmg = ent.subType === 'ravager' ? 4 : 2;
+                            const dmg = Math.max(1, Math.round(baseDmg * getDifficultyDamageMult()));
+                            playerHP = Math.max(0, playerHP - dmg);
                             document.getElementById('hp-text').textContent = playerHP;
-                            showToast('🧟 몬스터에게 공격받았습니다! (-2)', 'bg-red-800 text-white');
+                            showToast(`⚔️ ${ent.name}에게 공격받았습니다! (-${dmg})`, 'bg-red-800 text-white');
                             if (playerHP <= 0) respawnPlayer();
                         }
                     }
@@ -1368,7 +1998,48 @@
         }
 
         // ==========================================
-        // 8. 초저지연(Zero-Lag) WebSocket 멀티플레이 클라이언트
+        // 8. 채팅 명령어 시스템 (/help, /gamemode, /raid, /time, /difficulty, /give, /heal)
+        // ==========================================
+        function handleSlashCommand(raw) {
+            const parts = raw.trim().split(/\s+/);
+            const cmd = parts[0].toLowerCase();
+            const arg1 = (parts[1] || '').toLowerCase();
+            const arg2 = parts[2];
+
+            if (cmd === '/help' || cmd === '/?') {
+                appendChatLog('<span class="text-cyan-300">📜 명령어: /gamemode [s|c], /difficulty [p|e|n|h], /time [day|night], /raid, /heal, /give [아이템] [개수]</span>');
+            } else if (cmd === '/gamemode' || cmd === '/gm') {
+                setGameMode(arg1);
+            } else if (cmd === '/difficulty' || cmd === '/diff') {
+                const dMap = { p: 'peaceful', peaceful: 'peaceful', e: 'easy', easy: 'easy', n: 'normal', normal: 'normal', h: 'hard', hard: 'hard' };
+                setDifficulty(dMap[arg1] || 'normal');
+            } else if (cmd === '/time') {
+                if (arg1 === 'day') timeOfDay = 0.22;
+                else if (arg1 === 'night') timeOfDay = 0.56;
+                sendMultiplayerEvent({ type: 'SET_TIME', t: timeOfDay });
+                appendChatLog(`⏰ 시간을 [${arg1 === 'night' ? '밤' : '낮'}]으로 변경했습니다.`);
+            } else if (cmd === '/raid') {
+                triggerRaidEvent(true);
+            } else if (cmd === '/heal') {
+                playerHP = maxPlayerHP;
+                document.getElementById('hp-text').textContent = playerHP;
+                appendChatLog('❤️ 체력이 모두 회복되었습니다!');
+            } else if (cmd === '/give') {
+                const itemKey = ITEMS[arg1] ? arg1 : Object.keys(ITEMS).find(k => ITEMS[k].name.includes(arg1));
+                const cnt = Math.max(1, Math.min(64, parseInt(arg2, 10) || 1));
+                if (itemKey) {
+                    addItemToInventory(itemKey, cnt);
+                    appendChatLog(`🎁 [${ITEMS[itemKey].name}] ${cnt}개를 지급했습니다.`);
+                } else {
+                    appendChatLog('❌ 알 수 없는 아이템입니다. (예: /give diamond_sword 1)');
+                }
+            } else {
+                appendChatLog('❓ 알 수 없는 명령어입니다. /help 를 입력해 보세요.');
+            }
+        }
+
+        // ==========================================
+        // 9. 초저지연 WebSocket 멀티플레이 & 고퀄리티 스티브 캐릭터 모델
         // ==========================================
         function generateRandomRoomCode(inputId) {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1437,7 +2108,6 @@
                         nickname: MP.nickname
                     }));
                     updateMultiplayerCountUI();
-                    document.getElementById('chat-container').classList.remove('hidden');
                 };
 
                 ws.onmessage = (ev) => {
@@ -1445,11 +2115,8 @@
                     try { msg = JSON.parse(ev.data); } catch (e) { return; }
 
                     if (msg.type === 'M' && Array.isArray(msg.d)) {
-                        // 초경량 배열 패킷 [id, x, y, z, yaw]
                         const [id, x, y, z, yaw] = msg.d;
-                        if (id !== MP.selfId) {
-                            upsertRemotePlayer({ id, x, y, z, yaw });
-                        }
+                        if (id !== MP.selfId) upsertRemotePlayer({ id, x, y, z, yaw });
                         return;
                     }
 
@@ -1459,6 +2126,7 @@
                         shieldRadius = msg.shieldRadius || 6.0;
                         if (typeof msg.timeOfDay === 'number') timeOfDay = msg.timeOfDay;
                         if (typeof msg.dayCount === 'number') dayCount = msg.dayCount;
+                        if (msg.raidActive && !raidActive) triggerRaidEvent(false);
                         updateShieldVisuals();
 
                         MP.remotePlayers.forEach(rp => scene.remove(rp.group));
@@ -1482,8 +2150,6 @@
                             updateMultiplayerCountUI();
                             appendChatLog(`📢 <b>${msg.player.nickname}</b>님이 입장했습니다.`);
                         }
-                    } else if (msg.type === 'PLAYER_MOVE') {
-                        if (msg.id !== MP.selfId) upsertRemotePlayer(msg);
                     } else if (msg.type === 'PLAYER_LEAVE') {
                         const rp = MP.remotePlayers.get(msg.id);
                         if (rp) {
@@ -1499,12 +2165,15 @@
                         shieldRadius = msg.shieldRadius;
                         updateShieldVisuals();
                         showToast(`🛡️ ${msg.by}님이 모닥불 보호막을 확장했습니다! (${shieldRadius.toFixed(1)}m)`, 'bg-sky-800 text-white');
+                    } else if (msg.type === 'RAID_STATE') {
+                        if (msg.active && !raidActive) triggerRaidEvent(false);
+                        else if (!msg.active && raidActive) endRaidEvent(false);
                     } else if (msg.type === 'TIME_SYNC') {
                         if (typeof msg.t === 'number') timeOfDay = msg.t;
                         if (typeof msg.d === 'number') dayCount = msg.d;
                     } else if (msg.type === 'PLAYER_SWING') {
                         const rp = MP.remotePlayers.get(msg.id);
-                        if (rp && rp.arm) rp.swingTimer = 0.28;
+                        if (rp) rp.swingTimer = 0.26;
                     } else if (msg.type === 'CHAT') {
                         appendChatLog(`<b>[${msg.nickname}]</b> ${msg.text}`);
                     }
@@ -1542,36 +2211,77 @@
             const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
             const sprite = new THREE.Sprite(mat);
             sprite.scale.set(1.6, 0.4, 1);
-            sprite.position.y = 2.15;
+            sprite.position.y = 2.25;
             return sprite;
+        }
+
+        // 고퀄리티 마크 스티브 복셀 캐릭터 모델 생성 (머리+머리카락+눈+상의+바지+양팔+양다리)
+        function buildHighQualitySteveMesh(nickname) {
+            const group = new THREE.Group();
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xd99b66 });
+            const hairMat = new THREE.MeshLambertMaterial({ color: 0x3b2314 });
+            const shirtMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
+            const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const eyePupil = new THREE.MeshBasicMaterial({ color: 0x312e81 });
+
+            // 다리 (좌/우)
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, 0.24), pantsMat);
+            leftLeg.position.set(-0.13, 0.325, 0);
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.65, 0.24), pantsMat);
+            rightLeg.position.set(0.13, 0.325, 0);
+
+            // 몸통 (청록색 티셔츠)
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.26), shirtMat);
+            torso.position.set(0, 0.99, 0);
+
+            // 머리 + 머리카락 + 눈
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.58, 0);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), skinMat);
+            const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.14, 0.50), hairMat);
+            hairTop.position.set(0, 0.20, 0);
+
+            const lEyeW = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.02), eyeWhite);
+            lEyeW.position.set(-0.11, 0.02, 0.245);
+            const lEyeP = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.025), eyePupil);
+            lEyeP.position.set(-0.09, 0.02, 0.248);
+
+            const rEyeW = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.02), eyeWhite);
+            rEyeW.position.set(0.11, 0.02, 0.245);
+            const rEyeP = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.025), eyePupil);
+            rEyeP.position.set(0.09, 0.02, 0.248);
+
+            headGroup.add(head, hairTop, lEyeW, lEyeP, rEyeW, rEyeP);
+
+            // 팔 (어깨 축 회전 그룹)
+            const leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(-0.38, 1.28, 0);
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.64, 0.22), skinMat);
+            leftArm.position.set(0, -0.28, 0);
+            leftArmPivot.add(leftArm);
+
+            const rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(0.38, 1.28, 0);
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.64, 0.22), skinMat);
+            rightArm.position.set(0, -0.28, 0);
+            rightArmPivot.add(rightArm);
+
+            const nameTag = createNameTagSprite(nickname);
+            group.add(leftLeg, rightLeg, torso, headGroup, leftArmPivot, rightArmPivot, nameTag);
+
+            return { group, leftLeg, rightLeg, leftArmPivot, rightArmPivot };
         }
 
         function upsertRemotePlayer(data, snapImmediately = false) {
             let rp = MP.remotePlayers.get(data.id);
             if (!rp) {
-                const group = new THREE.Group();
-                const body = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.65, 1.15, 0.38),
-                    new THREE.MeshLambertMaterial({ color: 0x0284c7 })
-                );
-                body.position.y = 0.6;
-                const head = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.52, 0.52, 0.52),
-                    new THREE.MeshLambertMaterial({ color: 0xfdba74 })
-                );
-                head.position.y = 1.48;
-                const arm = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.22, 0.65, 0.22),
-                    new THREE.MeshLambertMaterial({ color: 0xfdba74 })
-                );
-                arm.position.set(0.45, 0.85, 0.15);
-                const nameTag = createNameTagSprite(data.nickname);
-                group.add(body, head, arm, nameTag);
-                group.position.set(data.x || 0, data.y || 0.5, data.z || 4);
-                scene.add(group);
+                const rig = buildHighQualitySteveMesh(data.nickname);
+                rig.group.position.set(data.x || 0, data.y || 0.5, data.z || 4);
+                scene.add(rig.group);
                 rp = {
-                    group,
-                    arm,
+                    ...rig,
+                    walkPhase: 0,
                     swingTimer: 0,
                     targetPos: new THREE.Vector3(data.x || 0, data.y || 0.5, data.z || 4),
                     targetYaw: data.yaw || 0
@@ -1584,7 +2294,7 @@
             rp.targetYaw = data.yaw || 0;
             if (snapImmediately) {
                 rp.group.position.copy(rp.targetPos);
-                rp.group.rotation.y = rp.targetYaw;
+                rp.group.rotation.y = rp.targetYaw + Math.PI;
             }
         }
 
@@ -1599,8 +2309,18 @@
             const input = document.getElementById('chat-input');
             const text = input.value.trim();
             if (!text) return;
-            sendMultiplayerEvent({ type: 'CHAT', text });
             input.value = '';
+
+            if (text.startsWith('/')) {
+                handleSlashCommand(text);
+                return;
+            }
+
+            if (MP.connected) {
+                sendMultiplayerEvent({ type: 'CHAT', text });
+            } else {
+                appendChatLog(`<b>[나]</b> ${text}`);
+            }
         }
 
         function appendChatLog(html) {
@@ -1612,7 +2332,7 @@
         }
 
         // ==========================================
-        // 9. 입력 컨트롤 (PC 키보드/마우스 + 한글 IME + 모바일 멀티터치)
+        // 10. 입력 컨트롤 (PC + 크리에이티브 비행 + 모바일 멀티터치)
         // ==========================================
         function setupControls() {
             const canvas = document.getElementById('game-canvas');
@@ -1622,8 +2342,23 @@
                 keys[e.code] = true;
                 keys[e.key.toLowerCase()] = true;
 
+                // 크리에이티브 모드 Space 더블클릭 비행 토글
+                if (e.code === 'Space' && gameMode === 'creative') {
+                    const now = performance.now();
+                    if (now - lastSpacePressTime < 280) {
+                        isFlying = !isFlying;
+                        playerVel.y = 0;
+                        showToast(isFlying ? '🕊️ 비행 시작 (Space 상승 / Shift 하강)' : '🚶 비행 종료');
+                    }
+                    lastSpacePressTime = now;
+                }
+
                 if (e.code === 'KeyE' || e.key === 'ㄷ') {
-                    toggleInventoryModal();
+                    if (!document.getElementById('inventory-modal').classList.contains('hidden')) {
+                        closeInventoryModal();
+                    } else {
+                        openCraftingModal(false);
+                    }
                 }
                 if (e.code.startsWith('Digit')) {
                     const num = parseInt(e.code.replace('Digit', ''), 10);
@@ -1658,6 +2393,7 @@
                 if (!gameStarted) return;
                 if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
                 if (!document.getElementById('inventory-modal').classList.contains('hidden')) return;
+                if (!document.getElementById('creative-modal').classList.contains('hidden')) return;
                 if (!document.getElementById('mp-modal').classList.contains('hidden')) return;
 
                 if (e.button === 0) {
@@ -1678,6 +2414,7 @@
 
             window.addEventListener('contextmenu', (e) => e.preventDefault());
 
+            // 모바일 멀티터치 조이스틱
             const joyZone = document.getElementById('joystick-zone');
             const joyKnob = document.getElementById('joystick-knob');
             let joyTouchId = null;
@@ -1745,6 +2482,7 @@
             window.addEventListener('mousemove', (e) => { if (joyMouseActive) updateJoy(e.clientX, e.clientY); });
             window.addEventListener('mouseup', () => { if (joyMouseActive) resetJoy(); });
 
+            // 모바일 멀티터치 시점 회전
             const lookZone = document.getElementById('look-zone');
             let lookTouchId = null;
             let lastTouchX = 0;
@@ -1822,7 +2560,20 @@
             document.getElementById('btn-mobile-jump').addEventListener('touchstart', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (isGrounded) playerVel.y = 7.4;
+                if (gameMode === 'creative') {
+                    isFlying = true;
+                    playerPos.y += 1.2;
+                } else if (isGrounded) {
+                    playerVel.y = 7.4;
+                }
+            }, { passive: false });
+
+            document.getElementById('btn-mobile-flydown').addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (gameMode === 'creative') {
+                    playerPos.y = Math.max(0.5, playerPos.y - 1.2);
+                }
             }, { passive: false });
         }
 
@@ -1832,9 +2583,12 @@
         }
 
         function launchGameUI(mode) {
-            if (voxelMap.size === 0) {
-                generateMinecraftWorld();
-            }
+            if (voxelMap.size === 0) generateMinecraftWorld();
+            const chosenMode = document.getElementById('start-gamemode').value;
+            const chosenDiff = document.getElementById('start-difficulty').value;
+            setGameMode(chosenMode);
+            setDifficulty(chosenDiff);
+
             controlMode = mode;
             gameStarted = true;
             document.getElementById('start-screen').classList.add('hidden');
@@ -1856,14 +2610,12 @@
 
             const canvas = document.getElementById('game-canvas');
             canvas.focus();
-            if (mode === 'PC') {
-                canvas.requestPointerLock?.();
-            }
+            if (mode === 'PC') canvas.requestPointerLock?.();
         }
 
         function startSingleGame(mode) {
             launchGameUI(mode);
-            showToast('⛏️ 싱글 생존 모드가 시작되었습니다!', 'bg-emerald-800 text-white');
+            showToast('⛏️ 생존 모험이 시작되었습니다!', 'bg-emerald-800 text-white');
         }
 
         function startMultiplayerGame(mode) {
@@ -1875,7 +2627,7 @@
         }
 
         // ==========================================
-        // 10. 메인 게임 루프 (60 FPS + 보간 최적화)
+        // 11. 메인 60 FPS 게임 루프
         // ==========================================
         let lastFrameTime = performance.now();
 
@@ -1899,7 +2651,7 @@
                 moveForward -= joyInput.y;
                 moveRight += joyInput.x;
 
-                const speed = 5.6;
+                const speed = isFlying ? 9.5 : 5.6;
                 const sinY = Math.sin(playerYaw);
                 const cosY = Math.cos(playerYaw);
 
@@ -1913,44 +2665,52 @@
                     playerPos.z += wishZ * delta;
                 }
 
-                if ((keys['Space'] || keys[' ']) && isGrounded) {
-                    playerVel.y = 7.4;
-                    isGrounded = false;
-                }
-                playerVel.y -= 20.0 * delta;
-                playerPos.y += playerVel.y * delta;
-
-                const floorY = getFloorYAt(playerPos.x, playerPos.z, playerPos.y);
-                if (playerPos.y <= floorY) {
-                    playerPos.y = floorY;
+                // 비행 모드 vs 일반 중력 점프
+                if (gameMode === 'creative' && isFlying) {
+                    if (keys['Space'] || keys[' ']) playerPos.y += 7.0 * delta;
+                    if (keys['ShiftLeft'] || keys['ShiftRight']) playerPos.y -= 7.0 * delta;
                     playerVel.y = 0;
-                    isGrounded = true;
                 } else {
-                    isGrounded = false;
+                    if ((keys['Space'] || keys[' ']) && isGrounded) {
+                        playerVel.y = 7.4;
+                        isGrounded = false;
+                    }
+                    playerVel.y -= 20.0 * delta;
+                    playerPos.y += playerVel.y * delta;
+
+                    const floorY = getFloorYAt(playerPos.x, playerPos.z, playerPos.y);
+                    if (playerPos.y <= floorY) {
+                        playerPos.y = floorY;
+                        playerVel.y = 0;
+                        isGrounded = true;
+                    } else {
+                        isGrounded = false;
+                    }
                 }
 
                 camera.position.set(playerPos.x, playerPos.y + 1.55, playerPos.z);
-                const euler = new THREE.Euler(playerPitch, playerYaw, 0, 'YXZ');
-                camera.quaternion.setFromEuler(euler);
+                camera.quaternion.setFromEuler(new THREE.Euler(playerPitch, playerYaw, 0, 'YXZ'));
 
-                if (handMesh) {
+                // 1인칭 팔 & 도구 다이나믹 스윙 모션
+                if (handGroup) {
                     const isMoving = Math.hypot(wishX, wishZ) > 0.2;
-                    if (isMoving && isGrounded) walkBobTimer += delta * 10;
+                    if (isMoving && (isGrounded || isFlying)) walkBobTimer += delta * 11;
                     const bobX = isMoving ? Math.cos(walkBobTimer * 0.5) * 0.025 : 0;
-                    const bobY = isMoving ? Math.abs(Math.sin(walkBobTimer)) * 0.03 : 0;
+                    const bobY = isMoving ? Math.abs(Math.sin(walkBobTimer)) * 0.032 : 0;
 
                     if (isMining && swingTimer <= 0.05) swingTimer = 0.24;
                     if (swingTimer > 0) {
                         swingTimer = Math.max(0, swingTimer - delta);
-                        const swingAng = Math.sin((1 - swingTimer / 0.28) * Math.PI);
-                        handMesh.position.set(0.38 - swingAng * 0.18 + bobX, -0.32 - swingAng * 0.14 - bobY, -0.58 - swingAng * 0.12);
-                        handMesh.rotation.set(0.15 - swingAng * 1.15, -0.25 + swingAng * 0.45, swingAng * 0.35);
+                        const swingAng = Math.sin((1 - swingTimer / 0.26) * Math.PI);
+                        handGroup.position.set(-swingAng * 0.16 + bobX, -swingAng * 0.14 - bobY, -swingAng * 0.12);
+                        handGroup.rotation.set(-swingAng * 0.65, swingAng * 0.35, swingAng * 0.25);
                     } else {
-                        handMesh.position.set(0.38 + bobX, -0.32 - bobY, -0.58);
-                        handMesh.rotation.set(0.15, -0.25, 0);
+                        handGroup.position.set(bobX, -bobY, 0);
+                        handGroup.rotation.set(0, 0, 0);
                     }
                 }
 
+                // 블록 채굴 및 드롭 아이템 생성
                 const prevTarget = targetBlock;
                 targetBlock = getTargetBlockRaycast();
                 if (targetBlock) {
@@ -1978,7 +2738,12 @@
                                 setVoxel(bx, by, bz, null, true);
                                 sendMultiplayerEvent({ type: 'BLOCK_BREAK', x: bx, y: by, z: bz });
 
-                                if (prop.drop) addItemToInventory(prop.drop, 1);
+                                if (prop.drop) {
+                                    const chance = prop.dropChance !== undefined ? prop.dropChance : 1.0;
+                                    if (Math.random() <= chance) {
+                                        spawnDroppedItem(prop.drop, 1, bx, by, bz);
+                                    }
+                                }
                                 damageActiveTool();
                                 miningProgress = 0;
                                 barWrap.classList.add('hidden');
@@ -1996,25 +2761,41 @@
                 }
 
                 updateDayNightAndMobs(delta);
+                updateDroppedItems(delta);
 
-                // 원격 플레이어 위치/회전 부드러운 보간 (Lerp)
+                // 원격 플레이어 부드러운 보간 + 스티브 팔다리 보행·공격 모션
                 const lerpFactor = Math.min(1, delta * 14);
                 MP.remotePlayers.forEach((rp) => {
                     if (rp.targetPos) {
+                        const moveDist = rp.group.position.distanceTo(rp.targetPos);
                         rp.group.position.lerp(rp.targetPos, lerpFactor);
-                        let diffYaw = rp.targetYaw - rp.group.rotation.y;
+                        let diffYaw = (rp.targetYaw + Math.PI) - rp.group.rotation.y;
                         while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
                         while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
                         rp.group.rotation.y += diffYaw * lerpFactor;
+
+                        if (moveDist > 0.015) {
+                            rp.walkPhase += delta * 12;
+                            const swing = Math.sin(rp.walkPhase) * 0.6;
+                            rp.leftLeg.rotation.x = swing;
+                            rp.rightLeg.rotation.x = -swing;
+                            rp.leftArmPivot.rotation.x = -swing * 0.8;
+                            if (rp.swingTimer <= 0) rp.rightArmPivot.rotation.x = swing * 0.8;
+                        } else {
+                            rp.leftLeg.rotation.x *= 0.85;
+                            rp.rightLeg.rotation.x *= 0.85;
+                            rp.leftArmPivot.rotation.x *= 0.85;
+                            if (rp.swingTimer <= 0) rp.rightArmPivot.rotation.x *= 0.85;
+                        }
                     }
-                    if (rp.swingTimer > 0 && rp.arm) {
+                    if (rp.swingTimer > 0 && rp.rightArmPivot) {
                         rp.swingTimer = Math.max(0, rp.swingTimer - delta);
-                        const ang = Math.sin((1 - rp.swingTimer / 0.28) * Math.PI);
-                        rp.arm.rotation.x = -ang * 1.4;
+                        const ang = Math.sin((1 - rp.swingTimer / 0.26) * Math.PI);
+                        rp.rightArmPivot.rotation.x = -ang * 1.8;
                     }
                 });
 
-                // 위치/시점이 실제로 변했을 때만 초경량 배열 패킷 전송 (100ms 간격)
+                // 초경량 배열 패킷 전송
                 if (MP.connected && now - MP.lastSyncTime > 100) {
                     const sx = Number(playerPos.x.toFixed(2));
                     const sy = Number(playerPos.y.toFixed(2));
