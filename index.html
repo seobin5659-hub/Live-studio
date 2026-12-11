@@ -27,7 +27,6 @@
       flex-direction: column;
     }
 
-    /* 상단 네비게이션 & 프로필/코인 바 */
     header {
       background: var(--panel);
       border-bottom: 1px solid #334155;
@@ -98,9 +97,7 @@
     button.secondary { background: var(--panel-light); color: var(--text); }
     button.secondary:hover { background: #475569; }
     button.gold-btn { background: var(--gold); color: #0f172a; }
-    button.danger-btn { background: var(--danger); color: #fff; }
 
-    /* 메인 레이아웃 */
     main {
       flex: 1;
       max-width: 1200px;
@@ -108,7 +105,7 @@
       margin: 0 auto;
       padding: 20px;
       display: grid;
-      grid-template-columns: 1fr 370px;
+      grid-template-columns: 1fr 380px;
       gap: 20px;
       align-items: start;
     }
@@ -116,7 +113,6 @@
       main { grid-template-columns: 1fr; }
     }
 
-    /* 좌표평면 캔버스 영역 */
     .board-card {
       background: var(--panel);
       border-radius: 16px;
@@ -166,7 +162,6 @@
       text-align: center;
     }
 
-    /* 우측 컨트롤 패널 */
     .side-panel {
       display: flex;
       flex-direction: column;
@@ -235,6 +230,15 @@
       margin-bottom: 4px;
       text-align: center;
     }
+    .sign-input-wrap {
+      display: flex;
+      gap: 4px;
+    }
+    .sign-btn {
+      padding: 8px 11px;
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
     .history-list {
       max-height: 150px;
       overflow-y: auto;
@@ -247,7 +251,6 @@
       gap: 4px;
     }
 
-    /* 모달 공통 */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -276,7 +279,6 @@
       justify-content: flex-end;
     }
 
-    /* 상점 그리드 */
     .shop-tabs {
       display: flex;
       gap: 8px;
@@ -323,7 +325,6 @@
 </header>
 
 <main>
-  <!-- 좌측 좌표평면 그래프 보드 -->
   <section class="board-card">
     <div class="players-header">
       <div class="player-pill" id="pillB">
@@ -350,9 +351,7 @@
     </div>
   </section>
 
-  <!-- 우측 매칭 & 좌표 숫자 입력 패널 -->
   <aside class="side-panel">
-    <!-- 1. 게임 모드 및 매칭 설정 -->
     <div class="card">
       <h3>1. 게임 종목 & 매칭</h3>
       <div class="mode-tabs">
@@ -376,26 +375,30 @@
       </div>
     </div>
 
-    <!-- 2. 오목 좌표 숫자 입력 콘솔 -->
     <div class="card" id="gomokuControlCard">
       <h3>2. 오목 좌표 입력 (-7 ~ 7)</h3>
       <p style="font-size:0.83rem; color:var(--muted); margin-bottom:10px;">
-        그래프 눈금을 보고 <strong>x, y 숫자</strong>를 직접 입력한 뒤 착수 버튼을 누르세요.
+        음수 좌표는 <strong>-</strong>를 직접 입력하거나 <strong>±</strong> 버튼을 누르세요.
       </p>
       <div class="coord-box">
         <div class="coord-field">
           <label for="inputX">x 좌표 (가로)</label>
-          <input type="number" id="inputX" min="-7" max="7" step="1" placeholder="예: 0" />
+          <div class="sign-input-wrap">
+            <button type="button" class="secondary sign-btn" onclick="toggleSign('inputX')" title="양수/음수 전환">±</button>
+            <input type="text" id="inputX" inputmode="text" placeholder="예: -3" />
+          </div>
         </div>
         <div class="coord-field">
           <label for="inputY">y 좌표 (세로)</label>
-          <input type="number" id="inputY" min="-7" max="7" step="1" placeholder="예: 0" />
+          <div class="sign-input-wrap">
+            <button type="button" class="secondary sign-btn" onclick="toggleSign('inputY')" title="양수/음수 전환">±</button>
+            <input type="text" id="inputY" inputmode="text" placeholder="예: -5" />
+          </div>
         </div>
       </div>
       <button id="submitGomokuBtn" style="width:100%;">📍 좌표에 돌 두기</button>
     </div>
 
-    <!-- 3. 알까기 발사 숫자 입력 콘솔 -->
     <div class="card" id="alkkagiControlCard" style="display:none;">
       <h3>2. 알까기 돌 & 각도·파워 입력</h3>
       <div style="margin-bottom:10px;">
@@ -405,17 +408,16 @@
       <div class="coord-box">
         <div class="coord-field">
           <label for="inputAngle">발사 각도 (0°=우, 90°=상)</label>
-          <input type="number" id="inputAngle" min="0" max="359" value="90" />
+          <input type="text" id="inputAngle" inputmode="numeric" value="90" />
         </div>
         <div class="coord-field">
           <label for="inputPower">파워 (1 ~ 100)</label>
-          <input type="number" id="inputPower" min="1" max="100" value="75" />
+          <input type="text" id="inputPower" inputmode="numeric" value="75" />
         </div>
       </div>
       <button id="submitAlkkagiBtn" style="width:100%;">🚀 입력한 각도로 발사하기</button>
     </div>
 
-    <!-- 4. 좌표 기보 기록 -->
     <div class="card">
       <h3>3. 좌표 기록 <span id="turnBadge" style="font-size:0.8rem; color:var(--gold);">대기 중</span></h3>
       <div class="history-list" id="historyList">
@@ -425,7 +427,6 @@
   </aside>
 </main>
 
-<!-- 확인 모달 ("진짜 하시겠습니까?") -->
 <div class="modal-backdrop" id="confirmModal">
   <div class="modal">
     <h2>⚠️ 진짜 하시겠습니까?</h2>
@@ -437,7 +438,6 @@
   </div>
 </div>
 
-<!-- 경기 종료 및 코인 보상 모달 -->
 <div class="modal-backdrop" id="resultModal">
   <div class="modal">
     <h2 id="resultTitle">🏆 승리했습니다!</h2>
@@ -449,7 +449,6 @@
   </div>
 </div>
 
-<!-- 코인 상점 모달 -->
 <div class="modal-backdrop" id="shopModal">
   <div class="modal">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -468,26 +467,34 @@
 <script>
   const socket = io();
 
-  // ================= 상점 아이템 데이터 =================
+  function toggleSign(inputId) {
+    const el = document.getElementById(inputId);
+    const val = el.value.trim();
+    if (val.startsWith('-')) {
+      el.value = val.slice(1);
+    } else if (val === '') {
+      el.value = '-';
+    } else {
+      el.value = '-' + val;
+    }
+    el.focus();
+  }
+
   const SHOP_ITEMS = [
-    // 돌 스킨
     { id: 'skin_classic', cat: 'skin', name: '기본 바둑돌', price: 0, icon: '⚫', desc: '깔끔한 클래식 바둑돌' },
     { id: 'skin_neon', cat: 'skin', name: '네온 사이버', price: 100, icon: '💠', desc: '빛나는 네온 에너지 코어' },
     { id: 'skin_gold', cat: 'skin', name: '황금 왕관', price: 200, icon: '👑', desc: '럭셔리 골드 & 실버 스킨' },
     { id: 'skin_space', cat: 'skin', name: '우주 행성', price: 250, icon: '🪐', desc: '토성과 지구 행성 스킨' },
-    // 효과음
     { id: 'sound_wood', cat: 'sound', name: '기본 바둑판 소리', price: 0, icon: '🪵', desc: '경쾌한 나무 착수음' },
     { id: 'sound_retro', cat: 'sound', name: '8비트 오락실', price: 80, icon: '👾', desc: '레트로 게임 전자음' },
     { id: 'sound_crystal', cat: 'sound', name: '크리스탈 차임', price: 150, icon: '💎', desc: '맑고 청아한 유리 종소리' },
     { id: 'sound_laser', cat: 'sound', name: '우주 레이저', price: 180, icon: '⚡', desc: '짜릿한 레이저 발사음' },
-    // 프로필 아바타
     { id: 'av_panda', cat: 'avatar', name: '판다 수학자', price: 0, icon: '🐼', desc: '귀여운 기본 판다 프로필' },
     { id: 'av_fox', cat: 'avatar', name: '영리한 여우', price: 60, icon: '🦊', desc: '수읽기가 빠른 여우' },
     { id: 'av_dragon', cat: 'avatar', name: '전설의 청룡', price: 150, icon: '🐲', desc: '좌표평면의 지배자' },
     { id: 'av_robot', cat: 'avatar', name: 'AI 알파고', price: 220, icon: '🤖', desc: '완벽한 계산 머신' }
   ];
 
-  // ================= 유저 상태 (로컬 스토리지 저장) =================
   let userData = JSON.parse(localStorage.getItem('coordGameUser')) || {
     name: '수학천재',
     coins: 200,
@@ -522,7 +529,6 @@
     document.getElementById('shopCoinDisplay').textContent = userData.coins;
   }
 
-  // ================= Web Audio 효과음 합성기 =================
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   function playEffectSound(type = 'place') {
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -565,7 +571,6 @@
       gain.gain.setValueAtTime(0.15, now);
       gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
     } else {
-      // 기본 바둑돌 착수음
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(220, now);
       osc.frequency.exponentialRampToValueAtTime(70, now + 0.08);
@@ -576,8 +581,7 @@
     osc.stop(now + 0.3);
   }
 
-  // ================= 게임 상태 관리 =================
-  let selectedMode = 'gomoku'; // 'gomoku' | 'alkkagi'
+  let selectedMode = 'gomoku';
   let isLocalPractice = false;
   let inMatch = false;
   let myColor = 'B';
@@ -587,23 +591,18 @@
     W: { name: '백돌', avatar: '🦊', skin: 'skin_classic' }
   };
 
-  // 오목 데이터
-  let gomokuBoard = {}; // "x,y" -> 'B' | 'W'
+  let gomokuBoard = {};
   let lastGomokuMove = null;
-  let moveHistory = [];
-
-  // 알까기 데이터
   let alkkagiStones = [];
   let isSimulating = false;
   let pendingConfirmAction = null;
 
-  // ================= 캔버스 좌표평면 그리기 =================
   const canvas = document.getElementById('coordCanvas');
   const ctx = canvas.getContext('2d');
   const PAD = 42;
   const GRID_MIN = -7;
   const GRID_MAX = 7;
-  const GRID_SPAN = GRID_MAX - GRID_MIN; // 14
+  const GRID_SPAN = GRID_MAX - GRID_MIN;
 
   function coordToPixel(x, y) {
     const usable = canvas.width - PAD * 2;
@@ -615,9 +614,8 @@
 
   function drawBoard() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const { px: ox, py: oy, step } = coordToPixel(0, 0);
+    const { px: ox, py: oy } = coordToPixel(0, 0);
 
-    // 알까기 모드일 때 낙하 위험 경계 표시
     if (selectedMode === 'alkkagi') {
       ctx.fillStyle = '#fef2f2';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -628,7 +626,6 @@
       ctx.strokeRect(PAD, PAD, canvas.width - PAD * 2, canvas.height - PAD * 2);
     }
 
-    // 격자선 그리기 (-7 ~ 7)
     for (let i = GRID_MIN; i <= GRID_MAX; i++) {
       const { px } = coordToPixel(i, 0);
       const { py } = coordToPixel(0, i);
@@ -645,7 +642,6 @@
       ctx.lineTo(canvas.width - PAD, py);
       ctx.stroke();
 
-      // 눈금 숫자 표시
       ctx.fillStyle = i === 0 ? '#0284c7' : '#475569';
       ctx.font = i === 0 ? 'bold 12px sans-serif' : '11px sans-serif';
       ctx.textAlign = 'center';
@@ -656,7 +652,6 @@
       }
     }
 
-    // 축 이름 및 화살표
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'left';
@@ -665,7 +660,6 @@
     ctx.fillStyle = '#0284c7';
     ctx.fillText('O(0,0)', ox + 5, oy + 15);
 
-    // 알까기 조준 가이드선 미리보기
     if (selectedMode === 'alkkagi' && inMatch && !isSimulating) {
       const selId = document.getElementById('alkkagiStoneSelect').value;
       const targetStone = alkkagiStones.find((s) => s.id === selId && s.alive);
@@ -687,7 +681,6 @@
       }
     }
 
-    // 돌 렌더링
     if (selectedMode === 'gomoku') {
       for (const [key, color] of Object.entries(gomokuBoard)) {
         const [x, y] = key.split(',').map(Number);
@@ -736,7 +729,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     } else {
-      // 기본 바둑돌
       ctx.fillStyle = color === 'B' ? '#1e293b' : '#f8fafc';
       ctx.fill();
       ctx.lineWidth = 1.8;
@@ -744,7 +736,6 @@
       ctx.stroke();
     }
 
-    // 알까기 돌 번호 표기
     if (label !== '') {
       ctx.fillStyle = color === 'B' ? '#fff' : '#0f172a';
       ctx.font = 'bold 11px sans-serif';
@@ -752,7 +743,6 @@
       ctx.fillText(Number(label) + 1, px, py + 4);
     }
 
-    // 마지막 착수 위치 강조 점
     if (isLast) {
       ctx.beginPath();
       ctx.arc(px, py, 4, 0, Math.PI * 2);
@@ -762,7 +752,6 @@
     ctx.restore();
   }
 
-  // 캔버스 클릭 시 좌표 숫자만 안내 (직접 숫자 입력 유도)
   canvas.addEventListener('click', (e) => {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -779,7 +768,6 @@
     }
   });
 
-  // ================= 확인 모달 ("진짜 하시겠습니까?") =================
   function openConfirmModal(message, onConfirm) {
     document.getElementById('confirmMessage').textContent = message;
     pendingConfirmAction = onConfirm;
@@ -799,7 +787,6 @@
     }
   });
 
-  // ================= 오목 착수 입력 처리 =================
   document.getElementById('submitGomokuBtn').addEventListener('click', () => {
     if (!inMatch) {
       alert('먼저 랜덤 매칭, 친구 초대 방, 또는 연습하기를 시작해주세요!');
@@ -812,7 +799,7 @@
 
     const rawX = document.getElementById('inputX').value.trim();
     const rawY = document.getElementById('inputY').value.trim();
-    if (rawX === '' || rawY === '') {
+    if (rawX === '' || rawY === '' || rawX === '-' || rawY === '-') {
       alert('x 좌표와 y 좌표 숫자를 모두 입력해주세요!');
       return;
     }
@@ -828,7 +815,6 @@
       return;
     }
 
-    // 착수 직전 필수 확인 팝업
     openConfirmModal(`(${x}, ${y}) 좌표에 진짜 두시겠습니까?`, () => {
       if (isLocalPractice) {
         handleLocalGomokuMove(x, y);
@@ -840,7 +826,6 @@
     });
   });
 
-  // ================= 알까기 발사 입력 처리 =================
   document.getElementById('inputAngle').addEventListener('input', drawBoard);
   document.getElementById('inputPower').addEventListener('input', drawBoard);
   document.getElementById('alkkagiStoneSelect').addEventListener('change', drawBoard);
@@ -880,14 +865,13 @@
     );
   });
 
-  // 알까기 물리 시뮬레이션 엔진
   function runAlkkagiPhysics(stoneId, angleDeg, power, reportResult) {
     isSimulating = true;
     playEffectSound('shoot');
 
     const rad = (angleDeg * Math.PI) / 180;
     const speed = power * 0.0085;
-    const R = 0.42; // 돌 반지름 (좌표 단위)
+    const R = 0.42;
 
     alkkagiStones.forEach((s) => {
       s.vx = 0;
@@ -901,7 +885,6 @@
     function stepPhysics() {
       let moving = false;
 
-      // 위치 이동 및 마찰
       alkkagiStones.forEach((s) => {
         if (!s.alive) return;
         s.x += s.vx;
@@ -916,7 +899,6 @@
           moving = true;
         }
 
-        // 좌표평면(-7 ~ 7) 밖으로 벗어나면 탈락
         if (Math.abs(s.x) > 7.2 || Math.abs(s.y) > 7.2) {
           s.alive = false;
           s.vx = 0;
@@ -924,7 +906,6 @@
         }
       });
 
-      // 돌 간 탄성 충돌
       for (let i = 0; i < alkkagiStones.length; i++) {
         for (let j = i + 1; j < alkkagiStones.length; j++) {
           const a = alkkagiStones[i];
@@ -990,7 +971,6 @@
     requestAnimationFrame(stepPhysics);
   }
 
-  // ================= 한 기기 친구 연습 모드 로직 =================
   function startLocalPractice() {
     isLocalPractice = true;
     inMatch = true;
@@ -998,7 +978,6 @@
     currentTurn = 'B';
     gomokuBoard = {};
     lastGomokuMove = null;
-    moveHistory = [];
 
     const myProf = getMyProfile();
     playersInfo = {
@@ -1049,7 +1028,6 @@
     return false;
   }
 
-  // ================= Socket.io 실시간 통신 핸들러 =================
   socket.on('waitingRandom', ({ mode }) => {
     setStatus(`🎲 [${mode === 'gomoku' ? '좌표 오목' : '좌표 알까기'}] 랜덤 상대를 찾는 중입니다...`);
   });
@@ -1063,7 +1041,7 @@
   socket.on('roomError', (msg) => alert(msg));
   socket.on('moveError', (msg) => alert(msg));
 
-  socket.on('gameStart', ({ roomCode, mode, players, turn, stones }) => {
+  socket.on('gameStart', ({ mode, players, turn, stones }) => {
     isLocalPractice = false;
     inMatch = true;
     selectedMode = mode;
@@ -1137,7 +1115,6 @@
     document.getElementById('rematchBtn').textContent = `🔄 재대결 대기 중 (${count}/2)`;
   });
 
-  // ================= 경기 종료 & 코인 지급 =================
   function finishGame(winnerColor, reason) {
     inMatch = false;
     let title = '🤝 무승부!';
@@ -1164,7 +1141,6 @@
     document.getElementById('resultModal').classList.add('open');
   }
 
-  // ================= UI 헬퍼 & 이벤트 바인딩 =================
   function setStatus(html) {
     document.getElementById('statusBanner').innerHTML = html;
   }
@@ -1196,7 +1172,6 @@
     const turnOwner = currentTurn === 'B' ? '⚫ 흑돌 차례' : '⚪ 백돌 차례';
     document.getElementById('turnBadge').textContent = turnOwner;
 
-    // 알까기 내 돌 드롭다운 갱신
     if (selectedMode === 'alkkagi') {
       const select = document.getElementById('alkkagiStoneSelect');
       select.innerHTML = '';
@@ -1257,7 +1232,6 @@
     }
   });
 
-  // 닉네임 변경
   document.getElementById('profileBtn').addEventListener('click', () => {
     const newName = prompt('사용할 닉네임을 입력하세요 (최대 10자):', userData.name);
     if (newName && newName.trim()) {
@@ -1266,7 +1240,6 @@
     }
   });
 
-  // ================= 코인 상점 렌더링 & 구매/장착 =================
   let currentShopCat = 'skin';
 
   function renderShop() {
@@ -1328,7 +1301,6 @@
     });
   });
 
-  // 초기 실행
   updateHeaderUI();
   drawBoard();
 </script>
