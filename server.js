@@ -13,13 +13,11 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// 모드별 랜덤 매칭 대기열
 const queues = {
   gomoku: [],
   alkkagi: []
 };
 
-// 활성 게임 방 목록
 const rooms = new Map();
 
 function generateRoomCode() {
@@ -31,7 +29,6 @@ function generateRoomCode() {
   return rooms.has(code) ? generateRoomCode() : code;
 }
 
-// 오목 5목 승리 판정 (-7 ~ 7 좌표계)
 function checkGomokuWin(board, x, y, color) {
   const dirs = [
     [1, 0],
@@ -59,27 +56,22 @@ function checkGomokuWin(board, x, y, color) {
   return false;
 }
 
-// 알까기 초기 돌 배치 생성
 function createInitialAlkkagiStones() {
   const stones = [];
   const xs = [-4, -2, 0, 2, 4];
   xs.forEach((x, idx) => {
-    // 흑돌 (아래쪽 y = -5)
     stones.push({ id: `B_${idx}`, color: 'B', x, y: -5, alive: true });
-    // 백돌 (위쪽 y = 5)
     stones.push({ id: `W_${idx}`, color: 'W', x, y: 5, alive: true });
   });
   return stones;
 }
 
 io.on('connection', (socket) => {
-  // 랜덤 매칭 요청
   socket.on('joinRandom', ({ mode, profile }) => {
     leaveCurrentRoom(socket);
     const gameMode = mode === 'alkkagi' ? 'alkkagi' : 'gomoku';
     const queue = queues[gameMode];
 
-    // 이미 대기열에 있으면 중복 방지
     if (queue.some((item) => item.socket.id === socket.id)) return;
 
     if (queue.length > 0) {
@@ -104,7 +96,6 @@ io.on('connection', (socket) => {
     queues.alkkagi = queues.alkkagi.filter((item) => item.socket.id !== socket.id);
   });
 
-  // 친구 대전 방 생성
   socket.on('createFriendRoom', ({ mode, profile }) => {
     leaveCurrentRoom(socket);
     const gameMode = mode === 'alkkagi' ? 'alkkagi' : 'gomoku';
@@ -113,7 +104,6 @@ io.on('connection', (socket) => {
     socket.emit('friendRoomCreated', { roomCode, mode: gameMode });
   });
 
-  // 친구 대전 방 입장
   socket.on('joinFriendRoom', ({ roomCode, profile }) => {
     leaveCurrentRoom(socket);
     const code = (roomCode || '').trim().toUpperCase();
@@ -130,7 +120,6 @@ io.on('connection', (socket) => {
     joinSecondPlayer(room, socket, profile);
   });
 
-  // 프로필/스킨 변경 실시간 동기화
   socket.on('updateProfile', (profile) => {
     const room = getRoomBySocket(socket.id);
     if (!room) return;
@@ -141,7 +130,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 오목 좌표 착수
   socket.on('placeGomoku', ({ x, y }) => {
     const room = getRoomBySocket(socket.id);
     if (!room || room.mode !== 'gomoku' || room.finished) return;
@@ -197,7 +185,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 알까기 발사 명령 전송 (양쪽 클라이언트에서 동일 물리 시뮬레이션 실행)
   socket.on('shootAlkkagi', ({ stoneId, angle, power }) => {
     const room = getRoomBySocket(socket.id);
     if (!room || room.mode !== 'alkkagi' || room.finished) return;
@@ -222,7 +209,6 @@ io.on('connection', (socket) => {
     });
   });
 
-  // 알까기 물리 시뮬레이션 종료 후 결과 반영
   socket.on('alkkagiSimResult', ({ stones }) => {
     const room = getRoomBySocket(socket.id);
     if (!room || room.mode !== 'alkkagi' || room.finished) return;
@@ -261,7 +247,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 재대결 요청
   socket.on('requestRematch', () => {
     const room = getRoomBySocket(socket.id);
     if (!room || room.players.length < 2) return;
@@ -277,7 +262,6 @@ io.on('connection', (socket) => {
       room.history = [];
       room.stones = createInitialAlkkagiStones();
 
-      // 흑/백 교대
       room.players.forEach((p) => {
         p.color = p.color === 'B' ? 'W' : 'B';
       });
