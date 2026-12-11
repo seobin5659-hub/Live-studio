@@ -1,12 +1,16 @@
 {
-"name": "node-express-app",
-"version": "1.0.0",
-"description": "Express server with index.html",
-"main": "server.js",
-"scripts": {
-"start": "node server.js"
-},
-"dependencies": {
-"express": "^4.18.2"
-}
+  "name": "coordinate-gomoku-alkkagi",
+  "version": "1.0.0",
+  "description": "좌표평면 그래프 오목 & 알까기 온라인 게임",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
 }
