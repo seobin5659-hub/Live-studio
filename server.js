@@ -1,336 +1,332 @@
-const express = require('express');
+/**
+ * 마크 생존자 3D - 무한 청크 & 다중 차원(오버월드/네더/엔더) 초경량 멀티플레이 서버 (server.js)
+ * 다수 동시 접속 무렉 최적화 (차원별 블록 분리 저장, 초경량 이동 배열 패킷, 무압축 전송)
+ */
+
 const http = require('http');
-const { Server } = require('socket.io');
+const fs = require('fs');
 const path = require('path');
+const WebSocket = require('ws');
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
+const PORT = process.env.PORT || 8080;
 
-app.use(express.static(__dirname));
+function findIndexHtmlPath() {
+    const candidates = [
+        path.join(__dirname, 'index.html'),
+        path.join(__dirname, 'public', 'index.html'),
+        path.join(process.cwd(), 'index.html'),
+        path.join(process.cwd(), 'public', 'index.html')
+    ];
+    for (const p of candidates) {
+        if (fs.existsSync(p)) return p;
+    }
+    return null;
+}
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+const server = http.createServer((req, res) => {
+    const cleanUrl = (req.url || '/').split('?')[0];
+    if (cleanUrl === '/' || cleanUrl === '/index.html') {
+        const htmlPath = findIndexHtmlPath();
+        if (!htmlPath) {
+            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('서버 실행 중! GitHub 저장소에 server.js와 같은 폴더에 index.html을 올려주세요.');
+            return;
+        }
+        fs.readFile(htmlPath, (err, data) => {
+            if (err) {
+                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('index.html 읽기 오류: ' + err.message);
+                return;
+            }
+            res.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'no-cache'
+            });
+            res.end(data);
+        });
+    } else if (cleanUrl === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    } else {
+        res.writeHead(404);
+        res.end('Not Found');
+    }
 });
 
-const queues = {
-  gomoku: [],
-  alkkagi: []
-};
+// 실시간 소형 게임 패킷 CPU 부하 제로를 위해 압축 비활성화
+const wss = new WebSocket.Server({ server, perMessageDeflate: false });
 
 const rooms = new Map();
 
-function generateRoomCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return rooms.has(code) ? generateRoomCode() : code;
+function getOrCreateRoom(rawCode) {
+    const code = (String(rawCode || 'SURVIVAL').trim().toUpperCase()) || 'SURVIVAL';
+    if (!rooms.has(code)) {
+        rooms.set(code, {
+            code,
+            players: new Map(),
+            clients: new Set(),
+            worldChanges: {
+                overworld: new Map(),
+                nether: new Map(),
+                end: new Map()
+            },
+            shieldRadius: 6.0,
+            timeOfDay: 0.22,
+            dayCount: 1,
+            raidActive: false
+        });
+    }
+    return rooms.get(code);
 }
 
-function checkGomokuWin(board, x, y, color) {
-  const dirs = [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-    [1, -1]
-  ];
-  for (const [dx, dy] of dirs) {
-    let count = 1;
-    let nx = x + dx, ny = y + dy;
-    while (board[`${nx},${ny}`] === color) {
-      count++;
-      nx += dx;
-      ny += dy;
-    }
-    nx = x - dx;
-    ny = y - dy;
-    while (board[`${nx},${ny}`] === color) {
-      count++;
-      nx -= dx;
-      ny -= dy;
-    }
-    if (count >= 5) return true;
-  }
-  return false;
-}
-
-function createInitialAlkkagiStones() {
-  const stones = [];
-  const xs = [-4, -2, 0, 2, 4];
-  xs.forEach((x, idx) => {
-    stones.push({ id: `B_${idx}`, color: 'B', x, y: -5, alive: true });
-    stones.push({ id: `W_${idx}`, color: 'W', x, y: 5, alive: true });
-  });
-  return stones;
-}
-
-io.on('connection', (socket) => {
-  socket.on('joinRandom', ({ mode, profile }) => {
-    leaveCurrentRoom(socket);
-    const gameMode = mode === 'alkkagi' ? 'alkkagi' : 'gomoku';
-    const queue = queues[gameMode];
-
-    if (queue.some((item) => item.socket.id === socket.id)) return;
-
-    if (queue.length > 0) {
-      const opponent = queue.shift();
-      if (!opponent.socket.connected) {
-        queue.push({ socket, profile });
-        socket.emit('waitingRandom', { mode: gameMode });
-        return;
-      }
-
-      const roomCode = generateRoomCode();
-      const room = createRoom(roomCode, gameMode, opponent.socket, opponent.profile);
-      joinSecondPlayer(room, socket, profile);
-    } else {
-      queue.push({ socket, profile });
-      socket.emit('waitingRandom', { mode: gameMode });
-    }
-  });
-
-  socket.on('cancelRandom', () => {
-    queues.gomoku = queues.gomoku.filter((item) => item.socket.id !== socket.id);
-    queues.alkkagi = queues.alkkagi.filter((item) => item.socket.id !== socket.id);
-  });
-
-  socket.on('createFriendRoom', ({ mode, profile }) => {
-    leaveCurrentRoom(socket);
-    const gameMode = mode === 'alkkagi' ? 'alkkagi' : 'gomoku';
-    const roomCode = generateRoomCode();
-    createRoom(roomCode, gameMode, socket, profile);
-    socket.emit('friendRoomCreated', { roomCode, mode: gameMode });
-  });
-
-  socket.on('joinFriendRoom', ({ roomCode, profile }) => {
-    leaveCurrentRoom(socket);
-    const code = (roomCode || '').trim().toUpperCase();
-    const room = rooms.get(code);
-
-    if (!room) {
-      socket.emit('roomError', '존재하지 않는 방 코드입니다.');
-      return;
-    }
-    if (room.players.length >= 2) {
-      socket.emit('roomError', '이미 인원이 가득 찬 방입니다.');
-      return;
-    }
-    joinSecondPlayer(room, socket, profile);
-  });
-
-  socket.on('updateProfile', (profile) => {
-    const room = getRoomBySocket(socket.id);
-    if (!room) return;
-    const player = room.players.find((p) => p.id === socket.id);
-    if (player) {
-      player.profile = profile;
-      io.to(room.code).emit('playersUpdated', room.players);
-    }
-  });
-
-  socket.on('placeGomoku', ({ x, y }) => {
-    const room = getRoomBySocket(socket.id);
-    if (!room || room.mode !== 'gomoku' || room.finished) return;
-
-    const player = room.players.find((p) => p.id === socket.id);
-    if (!player || player.color !== room.turn) return;
-
-    const ix = Number(x);
-    const iy = Number(y);
-    if (!Number.isInteger(ix) || !Number.isInteger(iy) || ix < -7 || ix > 7 || iy < -7 || iy > 7) {
-      socket.emit('moveError', '좌표는 -7부터 7 사이의 정수여야 합니다.');
-      return;
-    }
-
-    const key = `${ix},${iy}`;
-    if (room.board[key]) {
-      socket.emit('moveError', `(${ix}, ${iy})에는 이미 돌이 놓여 있습니다.`);
-      return;
-    }
-
-    room.board[key] = player.color;
-    room.history.push({ x: ix, y: iy, color: player.color });
-
-    if (checkGomokuWin(room.board, ix, iy, player.color)) {
-      room.finished = true;
-      io.to(room.code).emit('gomokuMoved', {
-        x: ix,
-        y: iy,
-        color: player.color,
-        nextTurn: null,
-        winner: player.color,
-        reason: `${player.profile.name}님이 (${ix}, ${iy})에서 오목을 완성했습니다!`
-      });
-    } else if (room.history.length >= 225) {
-      room.finished = true;
-      io.to(room.code).emit('gomokuMoved', {
-        x: ix,
-        y: iy,
-        color: player.color,
-        nextTurn: null,
-        winner: 'DRAW',
-        reason: '모든 좌표가 가득 차 무승부가 되었습니다!'
-      });
-    } else {
-      room.turn = room.turn === 'B' ? 'W' : 'B';
-      io.to(room.code).emit('gomokuMoved', {
-        x: ix,
-        y: iy,
-        color: player.color,
-        nextTurn: room.turn,
-        winner: null
-      });
-    }
-  });
-
-  socket.on('shootAlkkagi', ({ stoneId, angle, power }) => {
-    const room = getRoomBySocket(socket.id);
-    if (!room || room.mode !== 'alkkagi' || room.finished) return;
-
-    const player = room.players.find((p) => p.id === socket.id);
-    if (!player || player.color !== room.turn) return;
-
-    const stone = room.stones.find((s) => s.id === stoneId && s.alive && s.color === player.color);
-    if (!stone) {
-      socket.emit('moveError', '선택한 내 돌을 찾을 수 없습니다.');
-      return;
-    }
-
-    const cleanAngle = Number(angle) || 0;
-    const cleanPower = Math.max(1, Math.min(100, Number(power) || 50));
-
-    io.to(room.code).emit('alkkagiShot', {
-      stoneId,
-      angle: cleanAngle,
-      power: cleanPower,
-      shooterColor: player.color
+function broadcastToRoom(room, payloadObj, excludeWs = null, targetDim = null) {
+    if (!room || room.clients.size === 0) return;
+    const raw = JSON.stringify(payloadObj);
+    room.clients.forEach((client) => {
+        if (client === excludeWs || client.readyState !== WebSocket.OPEN) return;
+        if (targetDim) {
+            const cp = room.players.get(client.playerId);
+            if (cp && cp.dim !== targetDim) return;
+        }
+        client.send(raw);
     });
-  });
+}
 
-  socket.on('alkkagiSimResult', ({ stones }) => {
-    const room = getRoomBySocket(socket.id);
-    if (!room || room.mode !== 'alkkagi' || room.finished) return;
+let tickCounter = 0;
+setInterval(() => {
+    tickCounter++;
+    rooms.forEach((room) => {
+        if (room.clients.size === 0) return;
+        const prevTime = room.timeOfDay;
+        room.timeOfDay = (room.timeOfDay + 0.00045) % 1.0;
+        if (room.timeOfDay < prevTime) {
+            room.dayCount = (room.dayCount || 1) + 1;
+        }
+        if (tickCounter % 20 === 0) {
+            broadcastToRoom(room, {
+                type: 'TIME_SYNC',
+                t: Number(room.timeOfDay.toFixed(4)),
+                d: room.dayCount
+            });
+        }
+    });
+}, 100);
 
-    const player = room.players.find((p) => p.id === socket.id);
-    if (!player || player.color !== room.turn) return;
+const heartbeatInterval = setInterval(() => {
+    wss.clients.forEach((ws) => {
+        if (ws.isAlive === false) return ws.terminate();
+        ws.isAlive = false;
+        ws.ping();
+    });
+}, 25000);
 
-    room.stones = stones;
-    const blackAlive = stones.filter((s) => s.color === 'B' && s.alive).length;
-    const whiteAlive = stones.filter((s) => s.color === 'W' && s.alive).length;
+wss.on('close', () => clearInterval(heartbeatInterval));
 
-    if (blackAlive === 0 || whiteAlive === 0) {
-      room.finished = true;
-      let winner = 'DRAW';
-      let reason = '양쪽 돌이 모두 밖으로 나가 무승부입니다!';
-      if (blackAlive > 0 && whiteAlive === 0) {
-        winner = 'B';
-        reason = '흑돌이 백돌을 좌표평면 밖으로 모두 밀어냈습니다!';
-      } else if (whiteAlive > 0 && blackAlive === 0) {
-        winner = 'W';
-        reason = '백돌이 흑돌을 좌표평면 밖으로 모두 밀어냈습니다!';
-      }
-      io.to(room.code).emit('alkkagiTurnEnd', {
-        stones: room.stones,
-        nextTurn: null,
-        winner,
-        reason
-      });
-    } else {
-      room.turn = room.turn === 'B' ? 'W' : 'B';
-      io.to(room.code).emit('alkkagiTurnEnd', {
-        stones: room.stones,
-        nextTurn: room.turn,
-        winner: null
-      });
+function leaveCurrentRoom(ws) {
+    if (!ws.roomCode || !ws.playerId) return;
+    const room = rooms.get(ws.roomCode);
+    if (room) {
+        room.clients.delete(ws);
+        room.players.delete(ws.playerId);
+        broadcastToRoom(room, { type: 'PLAYER_LEAVE', id: ws.playerId }, ws);
+        if (room.clients.size === 0) {
+            rooms.delete(ws.roomCode);
+        }
     }
-  });
+    ws.roomCode = null;
+}
 
-  socket.on('requestRematch', () => {
-    const room = getRoomBySocket(socket.id);
-    if (!room || room.players.length < 2) return;
+wss.on('connection', (ws) => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
 
-    room.rematchVotes.add(socket.id);
-    io.to(room.code).emit('rematchStatus', { count: room.rematchVotes.size });
+    const playerId = 'P_' + Math.random().toString(36).substring(2, 7).toUpperCase();
+    ws.playerId = playerId;
+    ws.roomCode = null;
 
-    if (room.rematchVotes.size >= 2) {
-      room.rematchVotes.clear();
-      room.finished = false;
-      room.turn = 'B';
-      room.board = {};
-      room.history = [];
-      room.stones = createInitialAlkkagiStones();
+    ws.on('message', (rawMessage) => {
+        let msg;
+        try {
+            msg = JSON.parse(rawMessage);
+        } catch (err) {
+            return;
+        }
 
-      room.players.forEach((p) => {
-        p.color = p.color === 'B' ? 'W' : 'B';
-      });
+        if (msg.type === 'JOIN_ROOM') {
+            leaveCurrentRoom(ws);
+            const room = getOrCreateRoom(msg.roomCode);
+            ws.roomCode = room.code;
+            room.clients.add(ws);
 
-      io.to(room.code).emit('gameStart', {
-        roomCode: room.code,
-        mode: room.mode,
-        players: room.players,
-        turn: room.turn,
-        stones: room.stones
-      });
-    }
-  });
+            const playerObj = {
+                id: playerId,
+                nickname: (typeof msg.nickname === 'string' && msg.nickname.trim())
+                    ? msg.nickname.trim().slice(0, 12)
+                    : `생존자_${playerId.slice(2, 6)}`,
+                dim: 'overworld',
+                x: 0,
+                y: 0.5,
+                z: 4,
+                yaw: 0
+            };
+            room.players.set(playerId, playerObj);
 
-  socket.on('disconnect', () => {
-    queues.gomoku = queues.gomoku.filter((item) => item.socket.id !== socket.id);
-    queues.alkkagi = queues.alkkagi.filter((item) => item.socket.id !== socket.id);
-    leaveCurrentRoom(socket);
-  });
+            ws.send(JSON.stringify({
+                type: 'INIT',
+                selfId: playerId,
+                roomCode: room.code,
+                players: Array.from(room.players.values()),
+                worldChanges: {
+                    overworld: Array.from(room.worldChanges.overworld.entries()),
+                    nether: Array.from(room.worldChanges.nether.entries()),
+                    end: Array.from(room.worldChanges.end.entries())
+                },
+                shieldRadius: room.shieldRadius,
+                timeOfDay: room.timeOfDay,
+                dayCount: room.dayCount || 1,
+                raidActive: room.raidActive
+            }));
+
+            broadcastToRoom(room, { type: 'PLAYER_JOIN', player: playerObj }, ws);
+            return;
+        }
+
+        const room = rooms.get(ws.roomCode);
+        if (!room) return;
+        const p = room.players.get(playerId);
+        if (!p) return;
+
+        switch (msg.type) {
+            case 'M': {
+                // 초경량 이동 배열: [x, y, z, yaw, dim]
+                if (Array.isArray(msg.d)) {
+                    const nx = Number(msg.d[0]);
+                    const ny = Number(msg.d[1]);
+                    const nz = Number(msg.d[2]);
+                    const nyaw = Number(msg.d[3]);
+                    if (Number.isFinite(nx)) p.x = nx;
+                    if (Number.isFinite(ny)) p.y = ny;
+                    if (Number.isFinite(nz)) p.z = nz;
+                    if (Number.isFinite(nyaw)) p.yaw = nyaw;
+                    if (typeof msg.d[4] === 'string') p.dim = msg.d[4];
+                }
+                // 같은 차원에 있는 플레이어들에게만 전송 (네트워크 대역폭 대폭 절감)
+                broadcastToRoom(room, {
+                    type: 'M',
+                    d: [playerId, p.x, p.y, p.z, p.yaw, p.dim]
+                }, ws, p.dim);
+                break;
+            }
+
+            case 'DIM_CHANGE': {
+                const validDims = ['overworld', 'nether', 'end'];
+                if (validDims.includes(msg.dim)) {
+                    p.dim = msg.dim;
+                    p.x = Number(msg.x) || 0;
+                    p.y = Number(msg.y) || 1.5;
+                    p.z = Number(msg.z) || 4;
+                    broadcastToRoom(room, {
+                        type: 'PLAYER_DIM',
+                        id: playerId,
+                        nickname: p.nickname,
+                        dim: p.dim,
+                        x: p.x, y: p.y, z: p.z
+                    }, ws);
+                }
+                break;
+            }
+
+            case 'BLOCK_PLACE': {
+                const dim = room.worldChanges[msg.dim] ? msg.dim : p.dim;
+                const bx = Math.round(Number(msg.x));
+                const by = Math.round(Number(msg.y));
+                const bz = Math.round(Number(msg.z));
+                if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
+                const dimMap = room.worldChanges[dim];
+                if (dimMap.size > 25000) {
+                    const firstKey = dimMap.keys().next().value;
+                    dimMap.delete(firstKey);
+                }
+                dimMap.set(`${bx},${by},${bz}`, { action: 'place', type: msg.blockType });
+                broadcastToRoom(room, {
+                    type: 'BLOCK_PLACE',
+                    dim,
+                    x: bx, y: by, z: bz,
+                    blockType: msg.blockType
+                }, ws, dim);
+                break;
+            }
+
+            case 'BLOCK_BREAK': {
+                const dim = room.worldChanges[msg.dim] ? msg.dim : p.dim;
+                const bx = Math.round(Number(msg.x));
+                const by = Math.round(Number(msg.y));
+                const bz = Math.round(Number(msg.z));
+                if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bz)) break;
+                const dimMap = room.worldChanges[dim];
+                if (dimMap.size > 25000) {
+                    const firstKey = dimMap.keys().next().value;
+                    dimMap.delete(firstKey);
+                }
+                dimMap.set(`${bx},${by},${bz}`, { action: 'break' });
+                broadcastToRoom(room, {
+                    type: 'BLOCK_BREAK',
+                    dim,
+                    x: bx, y: by, z: bz
+                }, ws, dim);
+                break;
+            }
+
+            case 'CAMPFIRE_FEED':
+                room.shieldRadius = Math.min(24.0, room.shieldRadius + 0.5);
+                broadcastToRoom(room, {
+                    type: 'SHIELD_UPDATE',
+                    shieldRadius: room.shieldRadius,
+                    by: p.nickname
+                });
+                break;
+
+            case 'RAID_STATE':
+                room.raidActive = Boolean(msg.active);
+                broadcastToRoom(room, {
+                    type: 'RAID_STATE',
+                    active: room.raidActive,
+                    by: p.nickname
+                }, ws);
+                break;
+
+            case 'SET_TIME':
+                if (typeof msg.t === 'number') {
+                    room.timeOfDay = msg.t % 1.0;
+                    broadcastToRoom(room, {
+                        type: 'TIME_SYNC',
+                        t: room.timeOfDay,
+                        d: room.dayCount
+                    });
+                }
+                break;
+
+            case 'SWING':
+                broadcastToRoom(room, { type: 'PLAYER_SWING', id: playerId }, ws, p.dim);
+                break;
+
+            case 'CHAT':
+                if (typeof msg.text === 'string' && msg.text.trim()) {
+                    broadcastToRoom(room, {
+                        type: 'CHAT',
+                        id: playerId,
+                        nickname: p.nickname,
+                        dim: p.dim,
+                        text: msg.text.trim().slice(0, 120)
+                    });
+                }
+                break;
+        }
+    });
+
+    ws.on('close', () => leaveCurrentRoom(ws));
 });
 
-function createRoom(code, mode, hostSocket, hostProfile) {
-  const room = {
-    code,
-    mode,
-    players: [{ id: hostSocket.id, color: 'B', profile: hostProfile }],
-    turn: 'B',
-    board: {},
-    history: [],
-    stones: createInitialAlkkagiStones(),
-    finished: false,
-    rematchVotes: new Set()
-  };
-  rooms.set(code, room);
-  hostSocket.join(code);
-  return room;
-}
-
-function joinSecondPlayer(room, guestSocket, guestProfile) {
-  room.players.push({ id: guestSocket.id, color: 'W', profile: guestProfile });
-  guestSocket.join(room.code);
-
-  io.to(room.code).emit('gameStart', {
-    roomCode: room.code,
-    mode: room.mode,
-    players: room.players,
-    turn: room.turn,
-    stones: room.stones
-  });
-}
-
-function getRoomBySocket(socketId) {
-  for (const room of rooms.values()) {
-    if (room.players.some((p) => p.id === socketId)) {
-      return room;
-    }
-  }
-  return null;
-}
-
-function leaveCurrentRoom(socket) {
-  const room = getRoomBySocket(socket.id);
-  if (!room) return;
-  socket.leave(room.code);
-  socket.to(room.code).emit('opponentLeft', '상대방이 방을 나갔습니다.');
-  rooms.delete(room.code);
-}
-
-const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`좌표평면 오목 & 알까기 서버가 http://localhost:${PORT} 에서 실행 중입니다.`);
+    console.log(`🚀 무한 청크 · 다중 차원 멀티플레이 서버가 포트 ${PORT}에서 실행 중입니다.`);
 });
