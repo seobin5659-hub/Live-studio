@@ -1,10 +1,30 @@
 // 실행 방법:
-// 1. npm init -y && npm install ws
+// 1. npm install
 // 2. node server.js
+const http = require('http');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const PORT = process.env.PORT || 8080;
-const wss = new WebSocketServer({ port: PORT });
+
+// 브라우저(HTTP)로 접속 시 'Upgrade Required' 대신 서버 상태 안내 페이지 표시
+const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`
+        <!DOCTYPE html>
+        <html lang="ko">
+        <head><meta charset="UTF-8"><title>야생의 밤 멀티플레이 서버</title></head>
+        <body style="background:#090d16;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;">
+            <div style="background:#1e293b;padding:28px 36px;border-radius:20px;border:1px solid #334155;">
+                <h1 style="color:#fbbf24;margin-top:0;">🔥 야생의 밤 멀티플레이 서버 정상 가동 중!</h1>
+                <p style="color:#cbd5e1;">이 주소는 WebSocket 전용 게임 서버입니다.</p>
+                <p style="color:#38bdf8;font-weight:bold;">게임의 서버 주소 칸에는 <code>https://</code> 대신 <code>wss://</code> 로 시작하는 주소를 입력하세요!</p>
+            </div>
+        </body>
+        </html>
+    `);
+});
+
+const wss = new WebSocketServer({ server });
 
 const rooms = new Map();
 let nextId = 1;
@@ -186,4 +206,6 @@ setInterval(() => {
     }
 }, 50);
 
-console.log(`🔥 야생의 밤 멀티플레이 서버 실행 중: ws://localhost:${PORT}`);
+server.listen(PORT, () => {
+    console.log(`🔥 야생의 밤 멀티플레이 서버 실행 중: 포트 ${PORT}`);
+});
